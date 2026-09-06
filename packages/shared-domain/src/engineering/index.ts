@@ -40,3 +40,4 @@ export * from './decision-change.ts';
 export * from './historical-evidence-binding.ts';
 export * from './engineering-flow.ts';
 export * from './engineering-execution-calculation-reference.ts';
+export * from './engineering-model-referent-binding.ts';
