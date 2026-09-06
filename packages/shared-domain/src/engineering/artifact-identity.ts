@@ -3,7 +3,8 @@ export type EngineeringArtifactType =
   | 'PRIMITIVE'
   | 'CALCULATION'
   | 'RESULT'
-  | 'BENCHMARK';
+  | 'BENCHMARK'
+  | 'ENGINEERING_INTENT';
 
 export const ENGINEERING_ARTIFACT_TYPES: readonly EngineeringArtifactType[] = [
   'SOURCE',
@@ -11,6 +12,7 @@ export const ENGINEERING_ARTIFACT_TYPES: readonly EngineeringArtifactType[] = [
   'CALCULATION',
   'RESULT',
   'BENCHMARK',
+  'ENGINEERING_INTENT',
 ];
 
 export const ENGINEERING_ARTIFACT_TYPE_PREFIXES: Record<EngineeringArtifactType, string> = {
@@ -19,6 +21,7 @@ export const ENGINEERING_ARTIFACT_TYPE_PREFIXES: Record<EngineeringArtifactType,
   CALCULATION: 'CALC',
   RESULT: 'RESULT',
   BENCHMARK: 'BENCH',
+  ENGINEERING_INTENT: 'INTENT',
 };
 
 export const ENGINEERING_ARTIFACT_VERSION_PATTERN = '^[0-9]+(\\.[0-9]+)*$';
@@ -30,6 +33,11 @@ export interface EngineeringArtifactIdentity {
   readonly name: string;
   readonly version: string;
   readonly metadata: Readonly<Record<string, string>>;
+  /** Present on governed identity roles that need explicit authority metadata. */
+  readonly identityAuthority?: 'EngineeringArtifactIdentity';
+  readonly provenance?: Readonly<Record<string, unknown>>;
+  readonly temporalValidity?: Readonly<{ validFrom: string; validTo?: string | null }>;
+  readonly revision?: string;
 }
 
 export interface EngineeringArtifactIdentityInput {
@@ -187,6 +195,17 @@ export function validateEngineeringArtifactIdentity(
     errors.push(
       'Version must match ^[0-9]+(\\.[0-9]+)*$ (numeric, dot-separated).',
     );
+  }
+  if (identity.identityAuthority !== undefined && identity.identityAuthority !== 'EngineeringArtifactIdentity') {
+    errors.push('Identity authority must be EngineeringArtifactIdentity.');
+  }
+  if (identity.temporalValidity !== undefined) {
+    if (typeof identity.temporalValidity.validFrom !== 'string' || Number.isNaN(Date.parse(identity.temporalValidity.validFrom))) {
+      errors.push('Temporal validity validFrom must be an ISO timestamp.');
+    }
+    if (identity.temporalValidity.validTo !== undefined && identity.temporalValidity.validTo !== null && (typeof identity.temporalValidity.validTo !== 'string' || Number.isNaN(Date.parse(identity.temporalValidity.validTo)))) {
+      errors.push('Temporal validity validTo must be an ISO timestamp or null.');
+    }
   }
   const prefix = ENGINEERING_ARTIFACT_TYPE_PREFIXES[identity.type];
   if (!identity.baseId?.startsWith(`${prefix}-`)) {

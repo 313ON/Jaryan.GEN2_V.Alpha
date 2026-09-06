@@ -28,7 +28,7 @@ import type { PhysicalReferentIdentity } from './physical-referent-identity.ts';
 export const ENGINEERING_KNOWLEDGE_GRAPH_FORMAT_VERSION = '1';
 
 const ENGINEERING_ARTIFACT_BASE_ID_PATTERN =
-  /^(RESULT|CALC|PRIM|SRC|BENCH)-[A-Z][A-Z0-9]*-[A-Z][A-Z0-9-]*-\d{3}$/;
+  /^(RESULT|CALC|PRIM|SRC|BENCH|INTENT)-[A-Z][A-Z0-9]*-[A-Z][A-Z0-9-]*-\d{3}$/;
 
 const ARTIFACT_TYPE_BY_PREFIX = Object.fromEntries(
   Object.entries(ENGINEERING_ARTIFACT_TYPE_PREFIXES).map(([type, prefix]) => [

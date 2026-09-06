@@ -123,15 +123,11 @@ export function validateEngineeringObjectSemanticReference(
   }
   if (identity !== null) {
     if (input.kind === 'ARTIFACT') {
-      if ('identityKind' in identity) {
-        errors.push('Artifact references require an artifact identity.');
-      } else {
-        errors.push(
-          ...validateEngineeringArtifactIdentity(identity).map(
-            (error) => `Artifact identity: ${error}`,
-          ),
-        );
-      }
+      errors.push(
+        ...validateEngineeringArtifactIdentity(identity as EngineeringArtifactIdentity).map(
+          (error) => `Artifact identity: ${error}`,
+        ),
+      );
     } else if (!('identityKind' in identity)) {
       errors.push('Physical referent references require a physical identity.');
     } else {

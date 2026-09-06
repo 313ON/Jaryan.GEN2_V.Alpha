@@ -81,6 +81,7 @@ test('artifact types are validated', () => {
     'CALCULATION',
     'RESULT',
     'BENCHMARK',
+    'ENGINEERING_INTENT',
   ]);
 });
 

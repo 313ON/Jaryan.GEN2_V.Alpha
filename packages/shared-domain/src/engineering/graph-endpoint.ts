@@ -52,15 +52,11 @@ export function validateKnowledgeGraphEndpointReference(
     return errors;
   }
   if (reference.kind === 'ARTIFACT') {
-    if ('identityKind' in identity) {
-      errors.push('ARTIFACT endpoints require EngineeringArtifactIdentity.');
-    } else {
-      errors.push(
-        ...validateEngineeringArtifactIdentity(identity).map(
-          (error) => `Artifact endpoint: ${error}`,
-        ),
-      );
-    }
+    errors.push(
+      ...validateEngineeringArtifactIdentity(identity as EngineeringArtifactIdentity).map(
+        (error) => `Artifact endpoint: ${error}`,
+      ),
+    );
   } else if (reference.kind === 'PHYSICAL_REFERENT') {
     if (!('identityKind' in identity)) {
       errors.push('PHYSICAL_REFERENT endpoints require PhysicalReferentIdentity.');
@@ -84,10 +80,7 @@ export function validateKnowledgeGraphEndpoint(
     return ['KnowledgeGraph endpoint must be provided.'];
   }
   if (endpoint.kind === 'ARTIFACT') {
-    if ('identityKind' in endpoint.identity) {
-      return ['ARTIFACT endpoints require EngineeringArtifactIdentity.'];
-    }
-    return validateEngineeringArtifactIdentity(endpoint.identity);
+    return validateEngineeringArtifactIdentity(endpoint.identity as EngineeringArtifactIdentity);
   }
   if (endpoint.kind === 'PHYSICAL_REFERENT') {
     if (!('identityKind' in endpoint.identity)) {
