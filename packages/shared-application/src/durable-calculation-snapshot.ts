@@ -5,6 +5,7 @@ import {
   type PrimitiveResult,
   type DurableCalculationSnapshot,
   type DurableCalculationSnapshotInput,
+  type EngineeringExecutionReference,
 } from '@jaryan/shared-domain';
 import type { DurableCalculationSnapshotStore } from '@jaryan/shared-infrastructure';
 
@@ -14,11 +15,14 @@ import type { DurableCalculationSnapshotStore } from '@jaryan/shared-infrastruct
  * This type coordinates capture; it does not create a new authority.
  */
 export type GovernedCalculationExecution<TInputs = unknown, TOutputs = unknown> =
-  DurableCalculationSnapshotInput<TInputs, TOutputs>;
+  Omit<DurableCalculationSnapshotInput<TInputs, TOutputs>, 'originExecution'> & {
+    readonly originExecution: EngineeringExecutionReference;
+  };
 
 export function createDurableSnapshotFromExecution<TInputs, TOutputs>(
   execution: GovernedCalculationExecution<TInputs, TOutputs>,
 ): DurableCalculationSnapshot<TInputs, TOutputs> {
+  assertGovernedOriginExecution(execution.originExecution);
   return createDurableCalculationSnapshot(execution);
 }
 
@@ -40,8 +44,9 @@ export function createDurableSnapshotFromGovernedPackage(
     | 'provenanceBindings'
     | 'provenanceGraph'
     | 'completedOutputs'
-  >,
+  > & { readonly originExecution: EngineeringExecutionReference },
 ): DurableCalculationSnapshot {
+  assertGovernedOriginExecution(input.originExecution);
   return createDurableCalculationSnapshot({
     ...input,
     calculationIdentity: pkg.definition.calculationIdentity,
@@ -57,7 +62,15 @@ export function createDurableSnapshotFromGovernedPackage(
     }],
     provenanceBindings: pkg.provenance,
     provenanceGraph: pkg.dependencies,
-    completedOutputs: pkg.result,
+    ...(input.outcome === 'COMPLETED'
+      ? { completedOutputs: pkg.result }
+      : {
+          completedOutputs: null,
+          failedDiagnostics: [{
+            code: 'GOVERNED_PACKAGE_FAILED',
+            calculationId: pkg.definition.calculationIdentity.id,
+          }],
+        }),
   });
 }
 
@@ -70,6 +83,7 @@ export function createDurableSnapshotFromPrimitiveExecution(
   primitive: PrimitiveResult,
   input: {
     readonly snapshotId: string;
+    readonly originExecution?: EngineeringExecutionReference;
     readonly executionReference: string;
     readonly algorithmVersion?: string;
     readonly projectContext?: Readonly<Record<string, unknown>>;
@@ -85,6 +99,7 @@ export function createDurableSnapshotFromPrimitiveExecution(
 
   return createDurableCalculationSnapshot({
     snapshotId: input.snapshotId,
+    ...(input.originExecution === undefined ? {} : { originExecution: input.originExecution }),
     executionReference: input.executionReference,
     outcome,
     algorithmVersion: input.algorithmVersion ?? packageVersion,
@@ -124,6 +139,7 @@ export async function captureDurableSnapshotsFromPrimitiveExecution(
   primitives: readonly PrimitiveResult[],
   input: {
     readonly projectId: string;
+    readonly originExecution: EngineeringExecutionReference;
     readonly executionReference: string;
     readonly snapshotIdPrefix: string;
     readonly projectContext?: Readonly<Record<string, unknown>>;
@@ -133,10 +149,12 @@ export async function captureDurableSnapshotsFromPrimitiveExecution(
     readonly store: DurableCalculationSnapshotStore;
   },
 ): Promise<readonly DurableCalculationSnapshot[]> {
+  assertGovernedOriginExecution(input.originExecution, input.projectId);
   const captured: DurableCalculationSnapshot[] = [];
   for (const [index, primitive] of primitives.entries()) {
     const snapshot = createDurableSnapshotFromPrimitiveExecution(primitive, {
       snapshotId: `${input.snapshotIdPrefix}:${index}:${primitive.calculationId}`,
+      originExecution: input.originExecution,
       executionReference: input.executionReference,
       ...(input.projectContext === undefined
         ? {}
@@ -155,4 +173,23 @@ export async function captureDurableSnapshotsFromPrimitiveExecution(
     captured.push(persisted.snapshot);
   }
   return Object.freeze(captured);
+}
+
+function assertGovernedOriginExecution(
+  originExecution: EngineeringExecutionReference | undefined,
+  projectId?: string,
+): asserts originExecution is EngineeringExecutionReference {
+  if (
+    originExecution === undefined ||
+    originExecution.kind !== 'ENGINEERING_EXECUTION_SNAPSHOT' ||
+    typeof originExecution.projectId !== 'string' ||
+    originExecution.projectId.length === 0 ||
+    typeof originExecution.executionId !== 'string' ||
+    originExecution.executionId.length === 0 ||
+    (projectId !== undefined && originExecution.projectId !== projectId)
+  ) {
+    throw new Error(
+      'Governed execution capture requires a valid typed originating engineering execution reference.',
+    );
+  }
 }

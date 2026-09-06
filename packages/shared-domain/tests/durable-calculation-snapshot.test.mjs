@@ -9,6 +9,7 @@ import {
   createEngineeringKnowledgePackageFromPrimitive,
   createEngineeringKnowledgeRegistry,
   rowWeightPrimitive,
+  validateDurableCalculationSnapshot,
 } from '@jaryan/shared-domain';
 
 const packageFor = (volumeM3 = 1, version = '1') =>
@@ -186,4 +187,20 @@ test('project context is not part of the engineering fingerprint and identities 
   assert.notEqual(a.snapshotId, a.executionReference);
   assert.notEqual(a.snapshotId, a.calculationIdentity.id);
   assert.notEqual(a.calculationIdentity.id, 'storage-1');
+});
+
+test('typed originating execution reference is fingerprint-protected when present', () => {
+  const snapshot = createDurableCalculationSnapshot(input({
+    originExecution: {
+      kind: 'ENGINEERING_EXECUTION_SNAPSHOT',
+      projectId: 'project-1',
+      executionId: 'execution-1',
+    },
+    projectContext: { projectId: 'project-1' },
+  }));
+  const tampered = {
+    ...snapshot,
+    originExecution: { ...snapshot.originExecution, executionId: 'execution-2' },
+  };
+  assert.match(validateDurableCalculationSnapshot(tampered).join('; '), /fingerprint/);
 });

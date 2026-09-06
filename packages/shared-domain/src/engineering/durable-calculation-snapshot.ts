@@ -20,6 +20,7 @@ import {
 } from './knowledge-graph.ts';
 import type { EngineeringArtifactResolutionStatus } from './knowledge-graph.ts';
 import type { EngineeringDependencyGraph } from './dependency-graph.ts';
+import type { EngineeringExecutionReference } from './engineering-execution-calculation-reference.ts';
 import { isEngineeringDependencyGraphAcyclic } from './dependency-graph.ts';
 
 export const DURABLE_CALCULATION_SNAPSHOT_FORMAT_VERSION = '1';
@@ -36,6 +37,7 @@ export interface DurableCalculationSnapshot<TInputs = unknown, TOutputs = unknow
   readonly formatVersion: string;
   readonly snapshotId: string;
   readonly calculationIdentity: EngineeringArtifactIdentity;
+  readonly originExecution?: EngineeringExecutionReference;
   readonly executionReference: string;
   readonly outcome: 'COMPLETED' | 'FAILED';
   readonly algorithmVersion: string;
@@ -61,6 +63,7 @@ export interface DurableCalculationSnapshot<TInputs = unknown, TOutputs = unknow
 export interface DurableCalculationSnapshotInput<TInputs = unknown, TOutputs = unknown> {
   readonly snapshotId: string;
   readonly calculationIdentity: EngineeringArtifactIdentity;
+  readonly originExecution?: EngineeringExecutionReference;
   readonly executionReference: string;
   readonly outcome: 'COMPLETED' | 'FAILED';
   readonly algorithmVersion: string;
@@ -103,6 +106,7 @@ export function durableCalculationSnapshotFingerprint(
   input: Pick<
     DurableCalculationSnapshotInput,
     | 'calculationIdentity'
+    | 'originExecution'
     | 'outcome'
     | 'algorithmVersion'
     | 'method'
@@ -120,6 +124,7 @@ export function durableCalculationSnapshotFingerprint(
     kind: 'DURABLE_CALCULATION_SNAPSHOT',
     formatVersion: DURABLE_CALCULATION_SNAPSHOT_FORMAT_VERSION,
     calculationIdentity: input.calculationIdentity,
+    originExecution: input.originExecution,
     outcome: input.outcome,
     algorithmVersion: input.algorithmVersion,
     method: input.method,
@@ -197,6 +202,16 @@ export function validateDurableCalculationSnapshot(
   }
   if (!nonEmptyString(snapshot.snapshotId) || !nonEmptyString(snapshot.executionReference)) {
     errors.push('Snapshot and execution identities must not be empty.');
+  }
+  if (snapshot.originExecution !== undefined) {
+    if (snapshot.originExecution.kind !== 'ENGINEERING_EXECUTION_SNAPSHOT' ||
+        !nonEmptyString(snapshot.originExecution.projectId) ||
+        !nonEmptyString(snapshot.originExecution.executionId)) {
+      errors.push('Snapshot originating execution reference kind is invalid.');
+    }
+    if (snapshot.projectContext?.projectId !== undefined && snapshot.originExecution.projectId !== snapshot.projectContext.projectId) {
+      errors.push('Origin execution and durable calculation must share project scope.');
+    }
   }
   errors.push(
     ...validateEngineeringArtifactIdentity(snapshot.calculationIdentity).map(

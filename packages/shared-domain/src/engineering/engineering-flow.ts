@@ -10,6 +10,10 @@ import {
   knowledgeGraphEndpoint,
   type KnowledgeGraphEndpoint,
 } from './graph-endpoint.ts';
+import {
+  executionRelationshipFingerprint,
+  type DurableCalculationSnapshotReference,
+} from './engineering-execution-calculation-reference.ts';
 
 export const ENGINEERING_FLOW_FORMAT_VERSION = '1';
 export const ENGINEERING_INTENT_IDENTITY_AUTHORITY = 'EngineeringArtifactIdentity' as const;
@@ -222,6 +226,8 @@ export interface EngineeringExecutionSnapshot {
   readonly status: 'COMPLETED' | 'REVIEW_REQUIRED' | 'INVALID' | 'UNRESOLVED';
   readonly recordedAt: string;
   readonly validAt: string;
+  readonly durableCalculationReferences?: readonly DurableCalculationSnapshotReference[];
+  readonly relationshipFingerprint?: string;
   readonly flowFingerprint: string;
   readonly executionFingerprint: string;
 }
@@ -260,6 +266,19 @@ export function createEngineeringExecutionSnapshot(input: EngineeringExecutionSn
   return deepFreeze({ ...snapshotWithoutFingerprint, executionFingerprint });
 }
 
+export function bindDurableCalculationReferencesToExecution(
+  snapshot: EngineeringExecutionSnapshot,
+  durableCalculationReferences: readonly DurableCalculationSnapshotReference[],
+): EngineeringExecutionSnapshot {
+  const references = durableCalculationReferences.map((reference) => ({ ...reference }));
+  const rebound = createEngineeringExecutionSnapshot({
+    ...snapshot,
+    durableCalculationReferences: references,
+    relationshipFingerprint: executionRelationshipFingerprint(references),
+  });
+  return rebound;
+}
+
 export type ReconstructionStatus = 'RECONSTRUCTED' | 'UNRESOLVED' | 'INVALID';
 
 export interface HistoricalReconstruction {
@@ -296,6 +315,22 @@ export function validateEngineeringExecutionSnapshot(snapshot: EngineeringExecut
   if (!nonEmptyString(snapshot.projectId)) errors.push('Execution projectId must be non-empty.');
   if (snapshot.inputContract.some((descriptor) => snapshot.submittedInput[descriptor.identity] === undefined)) errors.push('Submitted input must be keyed by descriptor identity for every descriptor.');
   if (!isIsoTimestamp(snapshot.recordedAt) || !isIsoTimestamp(snapshot.validAt)) errors.push('Snapshot recordedAt and validAt must be ISO timestamps.');
+  if (snapshot.durableCalculationReferences !== undefined) {
+    if (!Array.isArray(snapshot.durableCalculationReferences)) {
+      errors.push('Durable calculation references must be an array.');
+    } else {
+      for (const reference of snapshot.durableCalculationReferences) {
+        if (reference?.kind !== 'DURABLE_CALCULATION_SNAPSHOT') errors.push('Durable calculation reference kind is invalid.');
+        if (reference?.projectId !== snapshot.projectId) errors.push('Durable calculation references must share execution project scope.');
+        if (reference?.calculationIdentity?.type !== 'CALCULATION') errors.push('Durable calculation references must use CALCULATION identities.');
+      }
+      if (snapshot.relationshipFingerprint !== executionRelationshipFingerprint(snapshot.durableCalculationReferences)) {
+        errors.push('Execution relationship fingerprint does not match snapshot content.');
+      }
+    }
+  } else if (snapshot.relationshipFingerprint !== undefined) {
+    errors.push('Execution relationship fingerprint requires durable calculation references.');
+  }
   return errors;
 }
 

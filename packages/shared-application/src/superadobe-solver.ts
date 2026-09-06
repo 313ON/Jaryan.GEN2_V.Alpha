@@ -15,12 +15,15 @@ import {
   type SuperAdobeGeometry,
   type SuperAdobeGeometryInputs,
   type WeightedRow,
+  durableCalculationSnapshotReference,
+  type DurableCalculationSnapshotReference,
 } from '@jaryan/shared-domain';
 import type { TraceabilityLink } from './traceability.ts';
 import { buildTraceabilityLink } from './traceability.ts';
 import {
   captureDurableSnapshotsFromPrimitiveExecution,
 } from './durable-calculation-snapshot.ts';
+import { engineeringExecutionReference } from '@jaryan/shared-domain';
 import type { DurableCalculationSnapshotStore } from '@jaryan/shared-infrastructure';
 
 export interface SuperAdobeSolverRequest {
@@ -71,6 +74,7 @@ export interface SuperAdobeSolverResult {
   readonly status: 'SCREENED' | 'REVIEW_REQUIRED';
   readonly traceability: readonly TraceabilityLink[];
   readonly calculatedAt: string;
+  readonly durableCalculationReferences?: readonly DurableCalculationSnapshotReference[];
 }
 
 const GRAVITY_LOAD_CASE: LoadCase = {
@@ -329,12 +333,18 @@ export function solveSuperAdobe(
     {
     store: request.durableSnapshotStore,
     projectId: result.projectId,
+    originExecution: engineeringExecutionReference(result.projectId, result.id),
     executionReference: result.id,
     snapshotIdPrefix: result.id,
     projectContext: { projectId: result.projectId },
     chronology: { calculatedAt: result.calculatedAt },
     },
-  ).then(() => result);
+  ).then((snapshots) => ({
+    ...result,
+    durableCalculationReferences: snapshots.map((snapshot) =>
+      durableCalculationSnapshotReference(result.projectId, snapshot),
+    ),
+  }));
 }
 
 function round3(value: number): number {

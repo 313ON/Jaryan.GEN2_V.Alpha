@@ -13,12 +13,15 @@ import {
   verticalStressPrimitive,
   type PrimitiveResult,
   type SuperAdobeGeometryInputs,
+  durableCalculationSnapshotReference,
+  type DurableCalculationSnapshotReference,
 } from '@jaryan/shared-domain';
 import type { TraceabilityLink } from './traceability.ts';
 import { buildTraceabilityLink } from './traceability.ts';
 import {
   captureDurableSnapshotsFromPrimitiveExecution,
 } from './durable-calculation-snapshot.ts';
+import { engineeringExecutionReference } from '@jaryan/shared-domain';
 import type { DurableCalculationSnapshotStore } from '@jaryan/shared-infrastructure';
 
 export interface SuperAdobeVerificationRequest {
@@ -40,6 +43,7 @@ export interface SuperAdobeVerificationResult {
   readonly traceability: readonly TraceabilityLink[];
   readonly status: 'SCREENED' | 'FAILED' | 'REVIEW_REQUIRED';
   readonly calculatedAt: string;
+  readonly durableCalculationReferences?: readonly DurableCalculationSnapshotReference[];
 }
 
 function linkFor(
@@ -186,10 +190,16 @@ export function verifySuperAdobeStructure(
     {
       store: request.durableSnapshotStore,
       projectId: result.projectId,
+      originExecution: engineeringExecutionReference(result.projectId, result.id),
       executionReference: result.id,
       snapshotIdPrefix: result.id,
       projectContext: { projectId: result.projectId },
       chronology: { calculatedAt: result.calculatedAt },
     },
-  ).then(() => result);
+  ).then((snapshots) => ({
+    ...result,
+    durableCalculationReferences: snapshots.map((snapshot) =>
+      durableCalculationSnapshotReference(result.projectId, snapshot),
+    ),
+  }));
 }

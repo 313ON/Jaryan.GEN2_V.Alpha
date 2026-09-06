@@ -39,3 +39,4 @@ export * from './representation-semantics.ts';
 export * from './decision-change.ts';
 export * from './historical-evidence-binding.ts';
 export * from './engineering-flow.ts';
+export * from './engineering-execution-calculation-reference.ts';

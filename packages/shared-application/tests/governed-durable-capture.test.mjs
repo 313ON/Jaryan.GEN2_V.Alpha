@@ -9,6 +9,7 @@ import {
 import {
   createEngineeringKnowledgePackageFromPrimitive,
   createEngineeringKnowledgeRegistry,
+  engineeringExecutionReference,
   reconstructDurableCalculationSnapshot,
   rowWeightPrimitive,
 } from '@jaryan/shared-domain';
@@ -59,12 +60,17 @@ test('solveSuperAdobe captures each governed primitive exactly once', async () =
   });
 
   assert.ok(result);
+  assert.equal(result.durableCalculationReferences.length, result.calculations.length);
+  assert.equal(result.durableCalculationReferences[0].kind, 'DURABLE_CALCULATION_SNAPSHOT');
   assert.equal(store.appended.length, result.calculations.length);
   assert.equal(new Set(store.appended).size, result.calculations.length);
 
   for (const [index, primitive] of result.calculations.entries()) {
     const snapshot = await store.get('project-solver', `${result.id}:${index}:${primitive.calculationId}`);
     assert.ok(snapshot);
+    assert.equal(snapshot.originExecution.kind, 'ENGINEERING_EXECUTION_SNAPSHOT');
+    assert.equal(snapshot.originExecution.projectId, 'project-solver');
+    assert.equal(snapshot.originExecution.executionId, result.id);
     assert.notEqual(snapshot.snapshotId, snapshot.executionReference);
     assert.equal(snapshot.outcome, primitive.status === 'FAIL' ? 'FAILED' : 'COMPLETED');
     assert.equal(snapshot.provenanceBindings.result.type, 'RESULT');
@@ -86,6 +92,7 @@ test('verifySuperAdobeStructure captures each governed primitive and preserves r
   const applicablePrimitives = result.primitives.filter(
     (primitive) => Object.keys(primitive.inputs).length > 0,
   );
+  assert.equal(result.durableCalculationReferences.length, applicablePrimitives.length);
   assert.equal(store.appended.length, applicablePrimitives.length);
   assert.equal(new Set(store.appended).size, applicablePrimitives.length);
 
@@ -93,6 +100,9 @@ test('verifySuperAdobeStructure captures each governed primitive and preserves r
   const primitiveIndex = result.primitives.indexOf(primitive);
     const snapshot = await store.get('project-verification', `${result.id}:${primitiveIndex}:${primitive.calculationId}`);
   assert.ok(snapshot);
+  assert.equal(snapshot.originExecution.kind, 'ENGINEERING_EXECUTION_SNAPSHOT');
+  assert.equal(snapshot.originExecution.projectId, 'project-verification');
+  assert.equal(snapshot.originExecution.executionId, result.id);
 
   const registry = createEngineeringKnowledgeRegistry();
   const reconstructed = reconstructDurableCalculationSnapshot(snapshot, {
@@ -112,6 +122,7 @@ test('failed governed primitive capture preserves diagnostics without authoritat
 
   await captureDurableSnapshotsFromPrimitiveExecution([primitive], {
     projectId: 'project-failed',
+    originExecution: engineeringExecutionReference('project-failed', 'execution-failed-integration'),
     store,
     executionReference: 'execution-failed-integration',
     snapshotIdPrefix: 'snapshot-failed-integration',
