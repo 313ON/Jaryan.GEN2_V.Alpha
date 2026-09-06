@@ -42,6 +42,24 @@ test('authorized execution derives project scope and returns exact snapshot bind
   assert.equal(await store.get('project-b', first.snapshotId), null);
 });
 
+test('snapshot history is application-owned, project-scoped, immutable, and deterministic', async () => {
+  const store = new InMemoryDurableCalculationSnapshotStore();
+  const runtime = new GovernedSuperAdobeRuntime(store);
+  const execution = await runtime.execute(context('project-a'), inputs);
+  await runtime.execute(context('project-b'), inputs);
+
+  const projectA = await runtime.listSnapshots(context('project-a'));
+  const projectB = await runtime.listSnapshots(context('project-b'));
+  assert.equal(projectA.length, execution.snapshotBindings.length);
+  assert.ok(projectA.every((snapshot) => snapshot.projectContext?.projectId === 'project-a'));
+  assert.deepEqual(
+    projectA.map((snapshot) => snapshot.snapshotId),
+    [...projectA].map((snapshot) => snapshot.snapshotId).sort((left, right) => left.localeCompare(right)),
+  );
+  assert.ok(projectB.length > 0);
+  assert.ok(projectB.every((snapshot) => snapshot.projectContext?.projectId === 'project-b'));
+});
+
 test('exact historical read reconstructs the selected snapshot without fallback', async () => {
   const store = new InMemoryDurableCalculationSnapshotStore();
   const runtime = new GovernedSuperAdobeRuntime(store);
@@ -90,7 +108,7 @@ test('result-affecting unresolved evidence remains an explicit INVALID outcome',
   const unresolved = createDurableCalculationSnapshot({
     ...original,
     snapshotId: 'unresolved-evidence',
-    executionReference: 'unresolved-execution',
+    executionReference: original.originExecution?.executionId ?? 'unresolved-execution',
     knowledgeBindings: [{
       ...original.knowledgeBindings[0],
       resolution: 'NOT_FOUND',

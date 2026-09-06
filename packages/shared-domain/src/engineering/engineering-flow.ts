@@ -4,6 +4,7 @@ import {
 } from './content-fingerprint.ts';
 import {
   engineeringArtifactIdentity,
+  validateEngineeringArtifactIdentity,
   type EngineeringArtifactIdentity,
 } from './artifact-identity.ts';
 import {
@@ -320,9 +321,19 @@ export function validateEngineeringExecutionSnapshot(snapshot: EngineeringExecut
       errors.push('Durable calculation references must be an array.');
     } else {
       for (const reference of snapshot.durableCalculationReferences) {
-        if (reference?.kind !== 'DURABLE_CALCULATION_SNAPSHOT') errors.push('Durable calculation reference kind is invalid.');
-        if (reference?.projectId !== snapshot.projectId) errors.push('Durable calculation references must share execution project scope.');
-        if (reference?.calculationIdentity?.type !== 'CALCULATION') errors.push('Durable calculation references must use CALCULATION identities.');
+        if (!reference || typeof reference !== 'object' || reference.kind !== 'DURABLE_CALCULATION_SNAPSHOT') {
+          errors.push('Durable calculation reference kind is invalid.');
+          continue;
+        }
+        if (!nonEmptyString(reference.projectId) || !nonEmptyString(reference.snapshotId) || !nonEmptyString(reference.fingerprint)) {
+          errors.push('Durable calculation references require project, snapshot, and fingerprint values.');
+        }
+        if (reference.projectId !== snapshot.projectId) errors.push('Durable calculation references must share execution project scope.');
+        if (reference.calculationIdentity?.type !== 'CALCULATION') {
+          errors.push('Durable calculation references must use CALCULATION identities.');
+        } else {
+          errors.push(...validateEngineeringArtifactIdentity(reference.calculationIdentity).map((error) => `Durable calculation reference identity is invalid: ${error}`));
+        }
       }
       if (snapshot.relationshipFingerprint !== executionRelationshipFingerprint(snapshot.durableCalculationReferences)) {
         errors.push('Execution relationship fingerprint does not match snapshot content.');

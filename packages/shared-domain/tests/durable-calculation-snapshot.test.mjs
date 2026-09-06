@@ -204,3 +204,23 @@ test('typed originating execution reference is fingerprint-protected when presen
   };
   assert.match(validateDurableCalculationSnapshot(tampered).join('; '), /fingerprint/);
 });
+
+test('origin execution identity must agree with executionReference', () => {
+  assert.throws(
+    () => createDurableCalculationSnapshot(input({
+      originExecution: {
+        kind: 'ENGINEERING_EXECUTION_SNAPSHOT',
+        projectId: 'project-1',
+        executionId: 'execution-origin',
+      },
+      executionReference: 'execution-reference',
+      projectContext: { projectId: 'project-1' },
+    })),
+    /must match executionReference/,
+  );
+});
+
+test('malformed origin execution remains an explicit validation error', () => {
+  const errors = validateDurableCalculationSnapshot({ ...input(), originExecution: null });
+  assert.match(errors.join('; '), /originating execution reference kind is invalid/);
+});

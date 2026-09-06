@@ -183,9 +183,9 @@ function assertGovernedOriginExecution(
     originExecution === undefined ||
     originExecution.kind !== 'ENGINEERING_EXECUTION_SNAPSHOT' ||
     typeof originExecution.projectId !== 'string' ||
-    originExecution.projectId.length === 0 ||
+    originExecution.projectId.trim().length === 0 ||
     typeof originExecution.executionId !== 'string' ||
-    originExecution.executionId.length === 0 ||
+    originExecution.executionId.trim().length === 0 ||
     (projectId !== undefined && originExecution.projectId !== projectId)
   ) {
     throw new Error(

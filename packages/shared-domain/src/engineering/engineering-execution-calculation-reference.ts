@@ -1,5 +1,8 @@
 import { contentFingerprint } from './content-fingerprint.ts';
-import type { EngineeringArtifactIdentity } from './artifact-identity.ts';
+import {
+  validateEngineeringArtifactIdentity,
+  type EngineeringArtifactIdentity,
+} from './artifact-identity.ts';
 
 export interface EngineeringExecutionCalculationSnapshotSource {
   readonly projectId: string;
@@ -39,11 +42,16 @@ export function durableCalculationSnapshotReference(
   projectId: string,
   snapshot: Pick<DurableCalculationSnapshotReference, 'snapshotId' | 'calculationIdentity' | 'fingerprint'>,
 ): DurableCalculationSnapshotReference {
-  if (!nonEmptyString(projectId) || !nonEmptyString(snapshot.snapshotId) || !nonEmptyString(snapshot.fingerprint)) {
+  if (!nonEmptyString(projectId) || !snapshot || typeof snapshot !== 'object' ||
+      !nonEmptyString(snapshot.snapshotId) || !nonEmptyString(snapshot.fingerprint)) {
     throw new Error('Calculation reference project, snapshot, and fingerprint are mandatory.');
   }
   if (!snapshot.calculationIdentity || snapshot.calculationIdentity.type !== 'CALCULATION') {
     throw new Error('Calculation reference must use a CALCULATION identity.');
+  }
+  const identityErrors = validateEngineeringArtifactIdentity(snapshot.calculationIdentity);
+  if (identityErrors.length > 0) {
+    throw new Error(`Calculation reference identity is invalid: ${identityErrors.join('; ')}`);
   }
   return deepFreeze({ kind: 'DURABLE_CALCULATION_SNAPSHOT', projectId, ...clone(snapshot) });
 }
@@ -56,7 +64,7 @@ export function engineeringExecutionCalculationSnapshotSource(
     throw new Error('Execution calculation source project and references are mandatory.');
   }
   for (const reference of durableCalculationReferences) {
-    if (reference.kind !== 'DURABLE_CALCULATION_SNAPSHOT' || reference.projectId !== projectId) {
+    if (!isValidDurableCalculationSnapshotReference(reference) || reference.projectId !== projectId) {
       throw new Error('Execution calculation references must be valid and project-scoped.');
     }
   }
@@ -81,16 +89,20 @@ export function reconstructEngineeringExecutionCalculationReferences(
   snapshot: EngineeringExecutionCalculationSnapshotSource,
   available: readonly DurableCalculationSnapshotReference[],
 ): EngineeringExecutionCalculationResolution {
-  if (!nonEmptyString(snapshot.projectId) || !Array.isArray(snapshot.durableCalculationReferences) ||
+  if (!snapshot || typeof snapshot !== 'object' || !nonEmptyString(snapshot.projectId) || !Array.isArray(snapshot.durableCalculationReferences) ||
       snapshot.relationshipFingerprint !== executionRelationshipFingerprint(snapshot.durableCalculationReferences)) {
     return { status: 'UNRESOLVED', snapshots: [], reason: 'Execution relationship fingerprint does not match snapshot content.' };
   }
   const resolved: DurableCalculationSnapshotReference[] = [];
   for (const reference of snapshot.durableCalculationReferences) {
+    if (!isValidDurableCalculationSnapshotReference(reference)) {
+      return { status: 'UNRESOLVED', snapshots: resolved, reason: `Durable calculation reference ${reference?.snapshotId ?? 'unknown'} is invalid.` };
+    }
     if (reference.projectId !== snapshot.projectId) {
       return { status: 'UNRESOLVED', snapshots: resolved, reason: `Calculation reference ${reference.snapshotId} has a project-scope mismatch.` };
     }
     const matches = available.filter((candidate) =>
+      isValidDurableCalculationSnapshotReference(candidate) &&
       candidate.projectId === reference.projectId &&
       candidate.snapshotId === reference.snapshotId &&
       candidate.calculationIdentity.id === reference.calculationIdentity.id &&
@@ -106,6 +118,19 @@ export function reconstructEngineeringExecutionCalculationReferences(
     resolved.push(matches[0]);
   }
   return { status: 'RESOLVED', snapshots: Object.freeze(resolved) };
+}
+
+function isValidDurableCalculationSnapshotReference(
+  value: unknown,
+): value is DurableCalculationSnapshotReference {
+  if (value === null || typeof value !== 'object') return false;
+  const reference = value as Partial<DurableCalculationSnapshotReference>;
+  return reference.kind === 'DURABLE_CALCULATION_SNAPSHOT' &&
+    nonEmptyString(reference.projectId) &&
+    nonEmptyString(reference.snapshotId) &&
+    nonEmptyString(reference.fingerprint) &&
+    reference.calculationIdentity?.type === 'CALCULATION' &&
+    validateEngineeringArtifactIdentity(reference.calculationIdentity).length === 0;
 }
 
 function nonEmptyString(value: unknown): value is string {

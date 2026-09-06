@@ -204,13 +204,16 @@ export function validateDurableCalculationSnapshot(
     errors.push('Snapshot and execution identities must not be empty.');
   }
   if (snapshot.originExecution !== undefined) {
-    if (snapshot.originExecution.kind !== 'ENGINEERING_EXECUTION_SNAPSHOT' ||
+    if (!isRecord(snapshot.originExecution) ||
+        snapshot.originExecution.kind !== 'ENGINEERING_EXECUTION_SNAPSHOT' ||
         !nonEmptyString(snapshot.originExecution.projectId) ||
         !nonEmptyString(snapshot.originExecution.executionId)) {
       errors.push('Snapshot originating execution reference kind is invalid.');
-    }
-    if (snapshot.projectContext?.projectId !== undefined && snapshot.originExecution.projectId !== snapshot.projectContext.projectId) {
+    } else if (snapshot.projectContext?.projectId !== undefined && snapshot.originExecution.projectId !== snapshot.projectContext.projectId) {
       errors.push('Origin execution and durable calculation must share project scope.');
+    }
+    if (isRecord(snapshot.originExecution) && nonEmptyString(snapshot.executionReference) && snapshot.originExecution.executionId !== snapshot.executionReference) {
+      errors.push('Origin execution id must match executionReference.');
     }
   }
   errors.push(

@@ -79,3 +79,51 @@ test('execution reference rejects missing identity values', () => {
   assert.throws(() => engineeringExecutionReference('', 'execution-1'), /mandatory/);
   assert.throws(() => engineeringExecutionReference('project-1', ''), /mandatory/);
 });
+
+test('malformed calculation identities cannot enter relationship references', () => {
+  assert.throws(
+    () => durableCalculationSnapshotReference('project-1', {
+      snapshotId: 'snapshot-invalid',
+      calculationIdentity: { ...calculation, id: 'CALC-invalid' },
+      fingerprint: 'fingerprint-invalid',
+    }),
+    /identity is invalid/,
+  );
+  const malformed = {
+    kind: 'DURABLE_CALCULATION_SNAPSHOT',
+    projectId: 'project-1',
+    snapshotId: 'snapshot-invalid',
+    calculationIdentity: { type: 'CALCULATION' },
+    fingerprint: 'fingerprint-invalid',
+  };
+  const source = {
+    projectId: 'project-1',
+    durableCalculationReferences: [malformed],
+    relationshipFingerprint: executionRelationshipFingerprint([malformed]),
+  };
+  assert.equal(reconstructEngineeringExecutionCalculationReferences(source, []).status, 'UNRESOLVED');
+  assert.equal(
+    reconstructEngineeringExecutionCalculationReferences({
+      projectId: 'project-1',
+      durableCalculationReferences: [null],
+      relationshipFingerprint: executionRelationshipFingerprint([null]),
+    }, []).status,
+    'UNRESOLVED',
+  );
+});
+
+test('execution snapshot validation rejects malformed pinned references', () => {
+  const malformed = {
+    kind: 'DURABLE_CALCULATION_SNAPSHOT',
+    projectId: 'project-1',
+    snapshotId: '',
+    calculationIdentity: { ...calculation, id: 'CALC-invalid' },
+    fingerprint: '',
+  };
+  const source = {
+    projectId: 'project-1',
+    durableCalculationReferences: [malformed],
+    relationshipFingerprint: executionRelationshipFingerprint([malformed]),
+  };
+  assert.equal(reconstructEngineeringExecutionCalculationReferences(source, []).status, 'UNRESOLVED');
+});
