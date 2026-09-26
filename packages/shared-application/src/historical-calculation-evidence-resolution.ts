@@ -2,6 +2,7 @@ import {
   reconstructDurableCalculationSnapshot,
   validateDurableCalculationSnapshot,
   validateEngineeringArtifactIdentity,
+  verifyDurableCalculationSnapshotFingerprint,
   type DurableCalculationSnapshot,
   type DurableSnapshotReconstruction,
   type EngineeringArtifactIdentity,
@@ -14,7 +15,8 @@ export type HistoricalCalculationEvidenceResolutionStatus =
   | 'NOT_FOUND'
   | 'AMBIGUOUS'
   | 'INVALID'
-  | 'UNKNOWN';
+  | 'UNKNOWN'
+  | 'UNVERIFIABLE';
 
 export interface HistoricalCalculationEvidenceResolution {
   readonly status: HistoricalCalculationEvidenceResolutionStatus;
@@ -22,6 +24,7 @@ export interface HistoricalCalculationEvidenceResolution {
   readonly candidates: readonly DurableCalculationSnapshot[];
   readonly snapshot: DurableCalculationSnapshot | null;
   readonly reconstruction: DurableSnapshotReconstruction | null;
+  readonly fingerprintVerification: ReturnType<typeof verifyDurableCalculationSnapshotFingerprint> | null;
   readonly diagnostic?: string;
 }
 
@@ -90,6 +93,27 @@ export async function resolveHistoricalCalculationEvidence(
     return { ...emptyResolution(input.calculationIdentity, 'NOT_FOUND'), candidates };
   }
 
+  const fingerprintVerification = verifyDurableCalculationSnapshotFingerprint(snapshot);
+  if (fingerprintVerification.status === 'UNVERIFIABLE' ||
+      fingerprintVerification.status === 'UNKNOWN') {
+    return {
+      ...emptyResolution(input.calculationIdentity, fingerprintVerification.status),
+      candidates,
+      snapshot,
+      fingerprintVerification,
+      diagnostic: fingerprintVerification.diagnostic,
+    };
+  }
+  if (fingerprintVerification.status === 'INVALID') {
+    return {
+      ...emptyResolution(input.calculationIdentity, 'INVALID'),
+      candidates,
+      snapshot,
+      fingerprintVerification,
+      diagnostic: fingerprintVerification.diagnostic,
+    };
+  }
+
   try {
     const reconstruction = reconstructDurableCalculationSnapshot(snapshot, {
       registry: input.registry,
@@ -100,6 +124,7 @@ export async function resolveHistoricalCalculationEvidence(
       candidates,
       snapshot,
       reconstruction,
+      fingerprintVerification,
     };
   } catch (error) {
     return {
@@ -134,6 +159,7 @@ function emptyResolution(
     candidates: [],
     snapshot: null,
     reconstruction: null,
+    fingerprintVerification: null,
   };
 }
 

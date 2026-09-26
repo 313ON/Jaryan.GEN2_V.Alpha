@@ -39,6 +39,8 @@ export interface UserRecord {
 
 export interface ProjectRecord {
   readonly id: string;
+  readonly name?: string;
+  readonly description?: string | null;
 }
 
 export interface ProjectMembershipRecord {
@@ -57,6 +59,7 @@ export interface UserResolver {
 
 export interface ProjectResolver {
   findById(projectId: string): Promise<ProjectRecord | null>;
+  listByUser?(userId: string): Promise<readonly ProjectRecord[]>;
 }
 
 export interface ProjectMembershipResolver {
@@ -154,6 +157,16 @@ export class RuntimeSecurityService {
       await this.authenticate(sessionId),
       projectId,
     );
+  }
+
+  async listProjects(
+    sessionId: string | null | undefined,
+  ): Promise<readonly ProjectRecord[]> {
+    const principal = await this.authenticate(sessionId);
+    if (this.ports.projects.listByUser === undefined) {
+      throw new RuntimeSecurityError('UNAUTHORIZED', 'Project listing is not available.');
+    }
+    return this.ports.projects.listByUser(principal.userId);
   }
 }
 

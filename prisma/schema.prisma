@@ -37,6 +37,9 @@ model Project {
   structures  Structure[]
   calculations Calculation[]
   durableCalculationSnapshots DurableCalculationSnapshot[]
+  siteIntelligenceEvidenceSnapshots SiteIntelligenceEvidenceSnapshot[]
+  architecturalSiteAnalysisSnapshots ArchitecturalSiteAnalysisSnapshot[]
+  siteLocation SiteLocation?
   auditLogs   AuditLog[]
 }
 
@@ -61,6 +64,24 @@ model Structure {
   dimensions   Json     // Geometric structural variables
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
+  siteLocationId String?
+  siteLocation SiteLocation? @relation(fields: [siteLocationId], references: [id], onDelete: SetNull)
+}
+
+model SiteLocation {
+  id               String   @id @default(uuid())
+  projectId        String   @unique
+  project          Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  locationIdentity String
+  latitudeDeg      Decimal  @db.Decimal(10, 7)
+  longitudeDeg     Decimal  @db.Decimal(10, 7)
+  state            String
+  source           String?
+  provenance       Json
+  boundary        Json?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  structures       Structure[]
 }
 
 model Calculation {
@@ -97,4 +118,32 @@ model AuditLog {
   resource  String
   payload   Json?
   timestamp DateTime @default(now())
+}
+
+model SiteIntelligenceEvidenceSnapshot {
+  storageId String @id @default(uuid())
+  projectId String
+  project Project @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  snapshotId String @unique
+  siteLocationId String
+  fingerprint String
+  payload Json
+  createdAt DateTime @default(now())
+
+  @@index([projectId, snapshotId])
+  @@index([projectId, createdAt])
+}
+
+model ArchitecturalSiteAnalysisSnapshot {
+  storageId String @id @default(uuid())
+  projectId String
+  project Project @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  snapshotId String @unique
+  siteLocationId String
+  fingerprint String
+  payload Json
+  createdAt DateTime @default(now())
+
+  @@index([projectId, snapshotId])
+  @@index([projectId, createdAt])
 }

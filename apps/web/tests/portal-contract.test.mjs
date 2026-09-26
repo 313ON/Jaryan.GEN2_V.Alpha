@@ -90,4 +90,7 @@ test('map is opt-in, uses OSM attribution, and reports tile failure', async () =
   assert.match(map, /OpenStreetMap/);
   assert.match(map, /tileerror/);
   assert.match(map, /onCoordinateChangeRef\.current/);
+  assert.match(map, /data-jaryan-map-ready/);
+  assert.match(map, /setLeafletReady\(true\)/);
+  assert.match(map, /drawBoundary\(boundaryState\.current,showBoundary/);
 });

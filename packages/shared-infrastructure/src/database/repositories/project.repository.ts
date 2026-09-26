@@ -6,14 +6,14 @@ import { Project, Prisma } from '@prisma/client';
 export class ProjectRepository {
   constructor(private prisma: PrismaService) {}
 
-  async findById(id: string): Promise<Project | null> {
+  async findById(id: string) {
     return this.prisma.project.findUnique({
       where: { id },
-      include: { members: true }
+      include: { members: true, siteLocation: true }
     });
   }
 
-  async findProjectById(id: string): Promise<Project | null> {
+  async findProjectById(id: string) {
     return this.findById(id);
   }
 
@@ -23,6 +23,10 @@ export class ProjectRepository {
         members: { some: { userId } }
       }
     });
+  }
+
+  async listByUser(userId: string): Promise<readonly Project[]> {
+    return this.listUserProjects(userId);
   }
 
   async createProject(ownerId: string, data: Prisma.ProjectCreateInput): Promise<Project> {
@@ -37,5 +41,16 @@ export class ProjectRepository {
         }
       }
     });
+  }
+
+  async upsertSiteLocation(projectId: string, input: { locationIdentity: string; latitudeDeg: number; longitudeDeg: number; state: string; source?: string | null; provenance: Prisma.InputJsonValue; boundary?: Prisma.InputJsonValue | null }) {
+    const { boundary, ...locationInput } = input;
+    const boundaryValue = boundary === null ? Prisma.JsonNull : boundary;
+    const boundaryField = boundary === undefined ? {} : { boundary: boundaryValue };
+    return this.prisma.siteLocation.upsert({ where: { projectId }, create: { projectId, ...locationInput, ...boundaryField }, update: { ...locationInput, ...boundaryField } });
+  }
+
+  async findSiteLocation(projectId: string) {
+    return this.prisma.siteLocation.findUnique({ where: { projectId } });
   }
 }

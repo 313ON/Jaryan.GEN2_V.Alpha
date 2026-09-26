@@ -169,6 +169,14 @@ The E2E test creates and removes test records. It must not be run against
 production unless Operations explicitly provides an approved isolated test
 scope and cleanup authorization.
 
+The release E2E command now fails closed unless `RELEASE_E2E_DATABASE_URL` is
+provided and differs from both `DATABASE_URL` and `PRISMA_DIRECT_TCP_URL`.
+Operations must provision that URL as a disposable PostgreSQL target with the
+release baseline before running the test. Because durable calculation
+snapshots are append-only, disposing of the isolated database—not deleting
+rows from the developer or production-like database—is the required test
+lifecycle.
+
 ## Rollback procedure
 
 The repository does not contain an executable rollback script. The required

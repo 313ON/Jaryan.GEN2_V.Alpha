@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createSiteIntelligenceEvidenceSnapshot, verifySiteIntelligenceEvidenceSnapshot, createArchitecturalSiteAnalysisSnapshot, verifyArchitecturalSiteAnalysisSnapshot, engineeringArtifactIdentity } from '@jaryan/shared-domain';
+
+const identity = engineeringArtifactIdentity({ type: 'SOURCE', systemCode: 'SITE', slug: 'INTELLIGENCE', sequence: 1, name: 'Site intelligence', version: '1' });
+const packageValue = { status: 'UNKNOWN', siteLocationId: 'location-1', coordinates: null, boundaryVertexCount: 0, limitations: ['No provider result'] };
+const evidence = () => createSiteIntelligenceEvidenceSnapshot({ snapshotId: 'evidence-1', evidenceIdentity: identity, siteLocationId: 'location-1', acquiredAt: '2026-09-26T10:00:00.000Z', acquisitionState: 'UNKNOWN', validationState: 'UNVALIDATED', provider: 'test', sourceIdentifier: 'test-source', package: packageValue, limitations: packageValue.limitations });
+
+test('evidence snapshots are immutable and fingerprint verifiable', () => { const snapshot = evidence(); assert.equal(verifySiteIntelligenceEvidenceSnapshot(snapshot), true); assert.equal(Object.isFrozen(snapshot), true); assert.throws(() => { snapshot.snapshotId = 'changed'; }, TypeError); });
+test('repeated acquisitions have distinct snapshot identity', () => { const first = evidence(); const second = createSiteIntelligenceEvidenceSnapshot({ ...first, snapshotId: 'evidence-2', fingerprint: undefined }); assert.notEqual(first.snapshotId, second.snapshotId); assert.notEqual(first.fingerprint, second.fingerprint); });
+test('analysis fingerprints change when evidence linkage changes', () => { const first = createArchitecturalSiteAnalysisSnapshot({ snapshotId: 'analysis-1', analysisId: 'analysis', siteLocationId: 'location-1', generatedAt: '2026-09-26T10:00:00.000Z', algorithmVersion: 'v1', evidenceSnapshotIds: ['evidence-1'], result: { value: 'derived' } }); const second = createArchitecturalSiteAnalysisSnapshot({ ...first, snapshotId: 'analysis-2', evidenceSnapshotIds: ['evidence-2'], fingerprint: undefined }); assert.equal(verifyArchitecturalSiteAnalysisSnapshot(first), true); assert.notEqual(first.fingerprint, second.fingerprint); });

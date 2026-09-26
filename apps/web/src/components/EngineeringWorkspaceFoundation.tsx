@@ -1,7 +1,15 @@
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import {
+  ApiContractError,
+  configuredBackendProject,
+  readProjectAccess,
+  type ProjectAccessResponse,
+} from '../lib/api-client';
 
 export type EngineeringState =
   | 'UNKNOWN'
+  | 'UNRESOLVED'
+  | 'CONFLICTING'
   | 'VERIFIED'
   | 'UNVERIFIED'
   | 'REVIEW_REQUIRED'
@@ -17,6 +25,8 @@ export type EngineeringState =
 
 const stateLabels: Record<EngineeringState, string> = {
   UNKNOWN: 'UNKNOWN',
+  UNRESOLVED: 'UNRESOLVED',
+  CONFLICTING: 'CONFLICTING',
   VERIFIED: 'VERIFIED',
   UNVERIFIED: 'UNVERIFIED',
   REVIEW_REQUIRED: 'REVIEW REQUIRED',
@@ -33,6 +43,8 @@ const stateLabels: Record<EngineeringState, string> = {
 
 const stateSymbols: Record<EngineeringState, string> = {
   UNKNOWN: '?',
+  UNRESOLVED: '…',
+  CONFLICTING: '↔',
   VERIFIED: '✓',
   UNVERIFIED: '○',
   REVIEW_REQUIRED: '!',
@@ -68,7 +80,7 @@ export function StateBadge({
 
 export interface EvidenceChainNode {
   readonly label: string;
-  readonly identity: string;
+  readonly identity: string | null;
   readonly state: EngineeringState;
   readonly detail: string;
 }
@@ -97,7 +109,7 @@ export function EvidenceChain({
               <StateBadge state={node.state} />
             </div>
             <strong>{node.label}</strong>
-            <code>{node.identity}</code>
+            <code>{node.identity ?? 'No canonical identity available'}</code>
             <span>{node.detail}</span>
             {index < nodes.length - 1 && (
               <span className="evidence-chain__connector" aria-hidden="true">
@@ -117,14 +129,8 @@ interface NavigationSection {
 }
 
 export const navigation: readonly NavigationSection[] = [
-  { title: 'Command', items: ['Overview', 'Search'] },
-  {
-    title: 'Engineering',
-    items: ['Assets', 'Models', 'Calculations', 'Evidence', 'Decisions', 'Documents', 'Revisions'],
-  },
-  { title: 'Knowledge', items: ['Knowledge', 'Graph', 'AI Analysis'] },
-  { title: 'Operations', items: ['Runtime', 'Database', 'Releases', 'Audit'] },
-  { title: 'System', items: ['Users', 'Permissions', 'Settings'] },
+  { title: 'Project', items: ['Overview'] },
+  { title: 'Engineering', items: ['Basis'] },
 ];
 
 export function WorkspaceNavigation({
@@ -154,9 +160,6 @@ export function WorkspaceNavigation({
             >
               <span aria-hidden="true">{item === active ? '●' : '·'}</span>
               {item}
-              {['Assets', 'Calculations', 'Evidence', 'Decisions', 'Documents', 'Revisions'].includes(item) && (
-                <StateBadge state="UNKNOWN" />
-              )}
             </button>
           ))}
         </div>
@@ -169,10 +172,11 @@ export function IntegrityOverview() {
   const items: readonly [string, EngineeringState, string][] = [
     ['Identity', 'UNKNOWN', 'No persisted asset identity is connected to this local study.'],
     ['Provenance', 'LOCAL_VERIFIED', 'Inputs and model outputs are traceable within this session.'],
-    ['Evidence', 'REVIEW_REQUIRED', 'Required field measurements are not attached.'],
-    ['Revision', 'UNKNOWN', 'No revision lineage is available for this local session.'],
+    ['Evidence', 'UNRESOLVED', 'Required field measurements are declared, but no evidence record is connected.'],
+    ['Revision', 'UNKNOWN', 'No immutable snapshot or revision lineage is available for this local session.'],
+    ['Validation', 'UNKNOWN', 'No backend validation result has been returned for this local screening session.'],
     ['Authority', 'NON_AUTHORITATIVE', 'Concept screening is not approved engineering design.'],
-    ['Unknown states', 'UNKNOWN', 'Unknown is retained where the application has no fact.'],
+    ['Approval', 'UNKNOWN', 'No approval or authority decision has been returned. Validation does not imply approval.'],
   ];
 
   return (
@@ -193,6 +197,64 @@ export function IntegrityOverview() {
           </article>
         ))}
       </div>
+    </section>
+  );
+}
+
+type BackendAccessState =
+  | { readonly status: 'UNAVAILABLE'; readonly detail: string }
+  | { readonly status: 'LOADING'; readonly detail: string }
+  | { readonly status: 'CONNECTED'; readonly access: ProjectAccessResponse }
+  | { readonly status: 'UNAUTHENTICATED' | 'FORBIDDEN' | 'NOT_FOUND' | 'VALIDATION_ERROR' | 'SERVER_ERROR' | 'NETWORK_ERROR'; readonly detail: string };
+
+export function BackendAccessStatus() {
+  const [state, setState] = useState<BackendAccessState>(() => {
+    const configuration = configuredBackendProject();
+    return configuration
+      ? { status: 'LOADING', detail: 'Checking the authenticated project boundary…' }
+      : { status: 'UNAVAILABLE', detail: 'No API base URL and project identity are configured for this browser session.' };
+  });
+
+  useEffect(() => {
+    const configuration = configuredBackendProject();
+    if (configuration === null) return;
+    const controller = new AbortController();
+    void readProjectAccess(configuration, controller.signal)
+      .then((access) => setState({ status: 'CONNECTED', access }))
+      .catch((error: unknown) => {
+        if (error instanceof DOMException && error.name === 'AbortError') return;
+        if (error instanceof ApiContractError) {
+          setState({ status: error.kind, detail: error.message });
+          return;
+        }
+        setState({ status: 'SERVER_ERROR', detail: 'The API returned an unexpected access failure.' });
+      });
+    return () => controller.abort();
+  }, []);
+
+  const title = state.status === 'CONNECTED' ? 'Backend project boundary' : 'Backend project boundary';
+  return (
+    <section className="backend-access" aria-labelledby="backend-access-title">
+      <div className="backend-access__heading">
+        <div>
+          <span className="eyebrow">Application / authorization</span>
+          <h2 id="backend-access-title">{title}</h2>
+        </div>
+        <StateBadge
+          state={state.status === 'CONNECTED' ? 'VERIFIED' : state.status === 'LOADING' ? 'UNRESOLVED' : state.status === 'UNAVAILABLE' ? 'UNKNOWN' : state.status === 'FORBIDDEN' ? 'INVALID' : 'UNRESOLVED'}
+          detail={state.status}
+        />
+      </div>
+      {state.status === 'CONNECTED' ? (
+        <dl className="backend-access__details">
+          <div><dt>Project</dt><dd><code>{state.access.projectId}</code></dd></div>
+          <div><dt>Principal</dt><dd><code>{state.access.userId}</code></dd></div>
+          <div><dt>Membership</dt><dd>{state.access.membershipRole}</dd></div>
+        </dl>
+      ) : (
+        <p>{state.detail}</p>
+      )}
+      <small>Access is checked by the backend. Browser visibility is not a security boundary.</small>
     </section>
   );
 }

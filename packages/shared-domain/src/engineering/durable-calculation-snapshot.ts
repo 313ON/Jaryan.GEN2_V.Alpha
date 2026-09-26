@@ -24,6 +24,27 @@ import type { EngineeringExecutionReference } from './engineering-execution-calc
 import { isEngineeringDependencyGraphAcyclic } from './dependency-graph.ts';
 
 export const DURABLE_CALCULATION_SNAPSHOT_FORMAT_VERSION = '1';
+export const HISTORICAL_FINGERPRINT_GENERATION = 'H1';
+export const CURRENT_FINGERPRINT_GENERATION = 'H2';
+
+export type FingerprintGeneration =
+  | typeof HISTORICAL_FINGERPRINT_GENERATION
+  | typeof CURRENT_FINGERPRINT_GENERATION;
+
+export type FingerprintVerificationStatus =
+  | 'VERIFIED_HISTORICAL'
+  | 'VERIFIED_CURRENT'
+  | 'UNKNOWN'
+  | 'UNVERIFIABLE'
+  | 'INVALID';
+
+export interface DurableCalculationSnapshotFingerprintVerification {
+  readonly status: FingerprintVerificationStatus;
+  readonly generation: FingerprintGeneration | null;
+  readonly expectedFingerprint: string | null;
+  readonly actualFingerprint: string;
+  readonly diagnostic?: string;
+}
 
 export interface DurableCalculationBinding {
   readonly reference: string;
@@ -124,7 +145,9 @@ export function durableCalculationSnapshotFingerprint(
     kind: 'DURABLE_CALCULATION_SNAPSHOT',
     formatVersion: DURABLE_CALCULATION_SNAPSHOT_FORMAT_VERSION,
     calculationIdentity: input.calculationIdentity,
-    originExecution: input.originExecution,
+    ...(input.originExecution === undefined
+      ? {}
+      : { originExecution: input.originExecution }),
     outcome: input.outcome,
     algorithmVersion: input.algorithmVersion,
     method: input.method,
@@ -139,6 +162,103 @@ export function durableCalculationSnapshotFingerprint(
     failedDiagnostics:
       input.outcome === 'FAILED' ? input.failedDiagnostics ?? [] : [],
   });
+}
+
+/** H1 is the immutable historical contract recovered from git history. */
+export function durableCalculationSnapshotFingerprintH1(
+  input: Pick<
+    DurableCalculationSnapshotInput,
+    | 'calculationIdentity'
+    | 'outcome'
+    | 'algorithmVersion'
+    | 'method'
+    | 'formula'
+    | 'inputs'
+    | 'effectiveAssumptions'
+    | 'knowledgeBindings'
+    | 'provenanceBindings'
+    | 'provenanceGraph'
+    | 'completedOutputs'
+    | 'failedDiagnostics'
+  >,
+): string {
+  return contentFingerprint({
+    kind: 'DURABLE_CALCULATION_SNAPSHOT',
+    formatVersion: DURABLE_CALCULATION_SNAPSHOT_FORMAT_VERSION,
+    calculationIdentity: input.calculationIdentity,
+    outcome: input.outcome,
+    algorithmVersion: input.algorithmVersion,
+    method: input.method,
+    formula: input.formula,
+    inputs: input.inputs,
+    effectiveAssumptions: input.effectiveAssumptions,
+    knowledgeBindings: input.knowledgeBindings,
+    provenanceBindings: input.provenanceBindings,
+    provenanceGraph: input.provenanceGraph,
+    completedOutputs:
+      input.outcome === 'COMPLETED' ? input.completedOutputs : null,
+    failedDiagnostics:
+      input.outcome === 'FAILED' ? input.failedDiagnostics ?? [] : [],
+  });
+}
+
+export function verifyDurableCalculationSnapshotFingerprint(
+  snapshot: DurableCalculationSnapshot,
+): DurableCalculationSnapshotFingerprintVerification {
+  const actualFingerprint = snapshot.fingerprint;
+  if (!/^[0-9a-f]{64}$/.test(actualFingerprint)) {
+    return {
+      status: 'INVALID',
+      generation: null,
+      expectedFingerprint: null,
+      actualFingerprint,
+      diagnostic: 'Snapshot fingerprint must be a lowercase SHA-256 value.',
+    };
+  }
+  const h2 = durableCalculationSnapshotFingerprint(snapshot);
+  if (snapshot.originExecution !== undefined) {
+    return h2 === actualFingerprint
+      ? {
+          status: 'VERIFIED_CURRENT',
+          generation: CURRENT_FINGERPRINT_GENERATION,
+          expectedFingerprint: h2,
+          actualFingerprint,
+        }
+      : {
+          status: 'INVALID',
+          generation: CURRENT_FINGERPRINT_GENERATION,
+          expectedFingerprint: h2,
+          actualFingerprint,
+          diagnostic: 'Snapshot carries current execution evidence but does not reproduce H2.',
+        };
+  }
+
+  if (snapshot.formatVersion !== DURABLE_CALCULATION_SNAPSHOT_FORMAT_VERSION ||
+      snapshot.algorithmVersion !== '1') {
+    return {
+      status: 'UNKNOWN',
+      generation: null,
+      expectedFingerprint: null,
+      actualFingerprint,
+      diagnostic: 'No evidence-backed fingerprint generation classification is available.',
+    };
+  }
+
+  const h1 = durableCalculationSnapshotFingerprintH1(snapshot);
+  return h1 === actualFingerprint
+    ? {
+        status: 'VERIFIED_HISTORICAL',
+        generation: HISTORICAL_FINGERPRINT_GENERATION,
+        expectedFingerprint: h1,
+        actualFingerprint,
+      }
+    : {
+        status: 'UNVERIFIABLE',
+        generation: HISTORICAL_FINGERPRINT_GENERATION,
+        expectedFingerprint: h1,
+        actualFingerprint,
+        diagnostic: 'Historical H1 classification is supported by the payload shape, but H1 reproduction failed.',
+      };
 }
 
 export function createDurableCalculationSnapshot<TInputs, TOutputs>(
@@ -258,8 +378,9 @@ export function validateDurableCalculationSnapshot(
       errors.push('Failed snapshots must preserve diagnostics as an array.');
     }
   }
-  if (snapshot.fingerprint !== durableCalculationSnapshotFingerprint(snapshot)) {
-    errors.push('Snapshot fingerprint does not match its content.');
+  const verification = verifyDurableCalculationSnapshotFingerprint(snapshot);
+  if (verification.status === 'INVALID') {
+    errors.push(`Snapshot fingerprint verification failed: ${verification.diagnostic ?? 'fingerprint does not match its content.'}`);
   }
   return errors;
 }

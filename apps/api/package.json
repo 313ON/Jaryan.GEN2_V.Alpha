@@ -16,7 +16,7 @@
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/main.js",
     "typecheck": "tsc --noEmit",
-    "test": "node --test tests/runtime-config.test.mjs",
+    "test": "node --test tests/runtime-config.test.mjs tests/release-e2e-isolation.test.mjs tests/geographic-provider.test.mjs tests/site-intelligence-provider.test.mjs",
     "release:e2e": "node --test tests/release-e2e.test.mjs"
   },
   "devDependencies": {

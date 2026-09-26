@@ -34,13 +34,20 @@ import {
   MODEL_BOUNDARY,
 } from '@jaryan/shared-knowledge/src/assumptions/model-assumptions.ts';
 import { REFERENCES } from '@jaryan/shared-knowledge/src/sources/references.ts';
+import { calculateSiteBoundaryMetrics, type SiteCoordinate } from '@jaryan/shared-domain/src/engineering/site-geometry.ts';
+import { ApiContractError, configuredBackendRuntime, readSiteLocation, saveSiteLocation, searchSiteLocations } from '../lib/api-client';
 import {
   EvidenceChain,
+  BackendAccessStatus,
   IntegrityOverview,
   StateBadge,
   WorkspaceNavigation,
   WorkspaceSection,
 } from './EngineeringWorkspaceFoundation';
+import { GovernedExecutionPanel } from './GovernedExecutionPanel';
+import { SiteIntelligencePanel } from './SiteIntelligencePanel';
+import { EngineeringRequirementPanel } from './EngineeringRequirementPanel';
+import { ArchitecturalSiteAnalysisPanel } from './ArchitecturalSiteAnalysisPanel';
 
 const SiteMap = dynamic(() => import('./SiteMap'), {
   ssr: false,
@@ -453,16 +460,170 @@ function UnavailableView({ name, onBack }: { name: string; onBack: () => void })
   );
 }
 
+type BasisFilter = 'all' | 'needs attention' | 'required field measurement' | 'external professional review' | 'user input' | 'modeled' | 'verified' | 'future capability';
+
+const basisFilterLabels: readonly { value: BasisFilter; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'needs attention', label: 'Needs attention' },
+  { value: 'required field measurement', label: 'Field measurement' },
+  { value: 'external professional review', label: 'Professional review' },
+  { value: 'user input', label: 'User input' },
+  { value: 'modeled', label: 'Modeled' },
+  { value: 'verified', label: 'Verified' },
+  { value: 'future capability', label: 'Future capability' },
+];
+
+function ProjectDashboard({
+  projectName,
+  onNavigate,
+}: {
+  projectName: string;
+  onNavigate: (view: string) => void;
+}) {
+  const requirements = STUDY_BASIS.flatMap((group) => group.items);
+  const count = (status: string) => requirements.filter((item) => item.status === status).length;
+  const attention = count('required field measurement') + count('external professional review') + count('user input');
+
+  return (
+    <div className="product-dashboard">
+      <section className="project-overview-card">
+        <div>
+          <span className="eyebrow">Project overview</span>
+          <h2>{projectName || 'Untitled concept study'}</h2>
+          <p>Concept engineering study · current browser session</p>
+        </div>
+        <div className="project-overview-card__status">
+          <StateBadge state="NON_AUTHORITATIVE" detail="Concept screening only" />
+          <span>Current model · not certified engineering design</span>
+        </div>
+      </section>
+
+      <section className="attention-panel" aria-labelledby="attention-title">
+        <div className="section-heading-row">
+          <div><span className="eyebrow">Next actions</span><h2 id="attention-title">Needs your attention</h2></div>
+          <strong>{attention} open requirements</strong>
+        </div>
+        <div className="attention-grid">
+          <button type="button" onClick={() => onNavigate('Basis')}><strong>{count('required field measurement')}</strong><span>Required field measurements</span><small>Cannot be resolved from the browser model.</small></button>
+          <button type="button" onClick={() => onNavigate('Basis')}><strong>{count('external professional review')}</strong><span>Professional reviews</span><small>Requires qualified engineering judgment.</small></button>
+          <button type="button" onClick={() => onNavigate('Basis')}><strong>{count('user input')}</strong><span>User inputs</span><small>Information this study still needs from you.</small></button>
+        </div>
+      </section>
+
+      <section className="readiness-panel" aria-labelledby="readiness-title">
+        <div className="section-heading-row"><div><span className="eyebrow">Project readiness</span><h2 id="readiness-title">From known inputs to trusted decisions</h2></div><span className="muted-note">Authority remains explicit at every stage.</span></div>
+        <div className="readiness-steps">
+          {['Inputs', 'Evidence', 'Engineering basis', 'Calculation', 'Review'].map((step, index) => <div key={step} className={`readiness-step ${index === 0 ? 'readiness-step--current' : ''}`}><span>0{index + 1}</span><strong>{step}</strong><small>{index === 0 ? 'User-provided and modeled' : index === 1 ? 'Unresolved' : index === 2 ? 'Partially defined' : 'Not yet authoritative'}</small></div>)}
+        </div>
+      </section>
+
+      <section className="activity-panel" aria-labelledby="activity-title">
+        <div className="section-heading-row"><div><span className="eyebrow">Traceability</span><h2 id="activity-title">Engineering lineage</h2></div><button className="text-button" type="button" onClick={() => onNavigate('Basis')}>Open engineering basis →</button></div>
+        <div className="lineage-strip">
+          {[
+            ['Asset', 'Unknown', 'No canonical identity'],
+            ['Model', 'Modeled', 'Local deterministic screening'],
+            ['Calculation', 'Current', 'Available in this session'],
+            ['Evidence', 'Unresolved', 'No bound record'],
+            ['Decision', 'Unknown', 'No decision captured'],
+            ['Revision', 'Unknown', 'No history connected'],
+          ].map(([label, state, detail], index) => <div className="lineage-step" key={label}><span className="lineage-step__index">0{index + 1}</span><strong>{label}</strong><StateBadge state={state === 'Modeled' ? 'LOCAL_VERIFIED' : state === 'Current' ? 'CURRENT' : state === 'Unresolved' ? 'UNRESOLVED' : state === 'Unknown' ? 'UNKNOWN' : 'NON_AUTHORITATIVE'} /><small>{detail}</small></div>)}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function BasisWorkspace() {
+  const [filter, setFilter] = useState<BasisFilter>('all');
+  const requirements = STUDY_BASIS.flatMap((group) => group.items);
+  const count = (status: string) => requirements.filter((item) => item.status === status).length;
+  const visible = (status: string) => filter === 'all' || (filter === 'needs attention' ? ['required field measurement', 'external professional review', 'user input'].includes(status) : status === filter);
+
+  return (
+    <main className="basis-workspace">
+      <header className="basis-context-header">
+        <div className="basis-context-header__main">
+          <span className="eyebrow">Engineering / Basis</span>
+          <h2>Study basis</h2>
+          <p>Off-grid shelter study <span aria-hidden="true">·</span> concept engineering study</p>
+          <span className="basis-context-header__purpose">The declared boundary for what this study may know, model, or require before a decision can be trusted.</span>
+        </div>
+        <div className="basis-context-header__state">
+          <StateBadge state="NON_AUTHORITATIVE" detail="Concept screening only" />
+          <span>Current local session</span>
+        </div>
+        <dl className="basis-context-header__meta">
+          <div><dt>Object</dt><dd>Study basis</dd></div>
+          <div><dt>Identity</dt><dd><StateBadge state="UNKNOWN" detail="No persisted basis identity" /></dd></div>
+          <div><dt>Trust</dt><dd><StateBadge state="LOCAL_VERIFIED" detail="Declared application basis" /></dd></div>
+        </dl>
+      </header>
+
+      <section className="basis-evidence-panel" aria-labelledby="basis-evidence-title">
+        <div className="basis-evidence-panel__lead">
+          <span className="eyebrow">Basis / source boundary</span>
+          <h2 id="basis-evidence-title">What supports this basis?</h2>
+          <p>{REFERENCE_BASIS.disclaimer}</p>
+        </div>
+        <div className="basis-evidence-panel__chain" aria-label="Basis provenance chain">
+          <div><span>OBJECT</span><strong>Study basis</strong></div>
+          <span className="basis-evidence-panel__arrow" aria-hidden="true">→</span>
+          <div><span>CLAIMS</span><strong>{requirements.length} declared requirements</strong></div>
+          <span className="basis-evidence-panel__arrow" aria-hidden="true">→</span>
+          <div><span>SOURCE</span><strong>Reference boundary</strong></div>
+        </div>
+        <div className="basis-evidence-panel__references">
+          {REFERENCES.slice(0, 3).map((reference) => <a key={reference.url} href={reference.url} target="_blank" rel="noreferrer">{reference.label}</a>)}
+        </div>
+      </section>
+
+      <section className="basis-state-panel" aria-labelledby="basis-state-title">
+        <div>
+          <span className="eyebrow">State / authority</span>
+          <h2 id="basis-state-title">Read the register without guessing</h2>
+        </div>
+        <p>Colors indicate the state of the information, not the quality of the project.</p>
+        <div className="basis-state-panel__items">
+          <span><i className="basis-state-dot basis-state-dot--verified" />Verified / modeled</span>
+          <span><i className="basis-state-dot basis-state-dot--attention" />Needs evidence or review</span>
+          <span><i className="basis-state-dot basis-state-dot--unknown" />Unknown / unavailable</span>
+        </div>
+      </section>
+
+      <section className="requirements-panel" aria-labelledby="requirements-title">
+        <div className="basis-register-heading"><div><span className="eyebrow">Primary content / requirements</span><h2 id="requirements-title">What must be known before trust increases</h2><p>Each requirement stays attached to its engineering domain and declared authority state.</p></div><strong>{requirements.length} in scope</strong></div>
+        <div className="basis-filters" role="toolbar" aria-label="Filter engineering requirements">{basisFilterLabels.map((item) => <button key={item.value} type="button" className={filter === item.value ? 'basis-filter basis-filter--active' : 'basis-filter'} onClick={() => setFilter(item.value)}>{item.label}</button>)}</div>
+        <div className="requirements-groups">{STUDY_BASIS.map((group) => { const items = group.items.filter((item) => visible(item.status)); if (!items.length) return null; return <section className="requirement-domain" key={group.title}><div className="requirement-domain__header"><div><span className="eyebrow">Engineering domain</span><h3>{group.title}</h3></div><span>{items.length} shown</span></div><div className="requirement-list">{items.map((item) => <details className="requirement-item" key={item.label}><summary><span><strong>{item.label}</strong><small>{item.status === 'required field measurement' ? 'No verified field measurement is recorded.' : item.status === 'external professional review' ? 'Qualified professional review is still required.' : item.status === 'user input' ? 'Provide project information to refine this basis.' : item.status === 'modeled' ? 'Represented by the current engineering model.' : 'Intentionally outside the current capability.'}</small></span><StateBadge state={item.status === 'required field measurement' ? 'EXTERNAL_GATE' : item.status === 'external professional review' ? 'REVIEW_REQUIRED' : item.status === 'user input' ? 'UNKNOWN' : item.status === 'modeled' ? 'LOCAL_VERIFIED' : 'NON_AUTHORITATIVE'} /></summary><div className="requirement-item__details"><p><strong>Why this state exists:</strong> {item.status === 'required field measurement' ? 'The application cannot infer a physical condition that has not been measured.' : item.status === 'external professional review' ? 'The current session does not assert professional approval or code compliance.' : item.status === 'user input' ? 'This value belongs to the project team and is not fabricated by the interface.' : item.status === 'modeled' ? 'This requirement is represented by a deterministic local model.' : 'This capability is intentionally not asserted by the current application.'}</p><button className="text-button" type="button">View requirement context →</button></div></details>)}</div></section>; })}</div>
+      </section>
+    </main>
+  );
+}
+
 export function EngineeringPortal() {
   const [projectName, setProjectName] = useState('Off-grid shelter study');
   const [inputs, setInputs] = useState(DEFAULT_ENGINEERING_INPUTS);
   const [settledInputs, setSettledInputs] = useState(inputs);
   const [mapEnabled, setMapEnabled] = useState(false);
+  const [siteBoundary, setSiteBoundary] = useState<readonly SiteCoordinate[]>([]);
+  const [siteIdentity, setSiteIdentity] = useState('Unconfirmed site location');
+  const [siteState, setSiteState] = useState<'UNCONFIRMED' | 'CONFIRMED' | 'UNVERIFIED' | 'UNKNOWN'>('UNCONFIRMED');
+  const [siteMessage, setSiteMessage] = useState<string | null>(null);
+  const [siteBusy, setSiteBusy] = useState(false);
+  const [siteSearch, setSiteSearch] = useState('');
+  const [siteResults, setSiteResults] = useState<readonly { readonly displayName: string; readonly coordinates: { readonly latitudeDeg: number; readonly longitudeDeg: number }; readonly sourceIdentifier: string; readonly precision: string }[]>([]);
   const [generatedAt, setGeneratedAt] = useState('');
   const [activeView, setActiveView] = useState('Overview');
 
   useEffect(() => {
     setGeneratedAt(new Date().toLocaleString());
+    const runtime = configuredBackendRuntime();
+    if (!runtime?.projectId) return;
+    void readSiteLocation({ apiBaseUrl: runtime.apiBaseUrl, projectId: runtime.projectId }).then((saved) => {
+      if (!saved) return;
+      setInputs((current) => ({ ...current, latitudeDeg: Number(saved.latitudeDeg), longitudeDeg: Number(saved.longitudeDeg) }));
+      setSiteIdentity(saved.locationIdentity); setSiteState('CONFIRMED'); setSiteBoundary(saved.boundary ?? []);
+    }).catch(() => setSiteMessage('Persisted site location is unavailable; local editing remains available.'));
   }, []);
 
   useEffect(() => {
@@ -490,6 +651,18 @@ export function EngineeringPortal() {
 
   const updateCoordinates = (latitudeDeg: number, longitudeDeg: number) => {
     setInputs((current) => ({ ...current, latitudeDeg, longitudeDeg }));
+    if (siteState === 'CONFIRMED') setSiteState('UNVERIFIED');
+  };
+
+  const boundaryMetrics = useMemo(() => calculateSiteBoundaryMetrics(siteBoundary), [siteBoundary]);
+  const searchSites = async () => { const runtime = configuredBackendRuntime(); if (!runtime?.projectId || !siteSearch.trim()) { setSiteMessage('Enter a place or address and configure an authenticated backend project.'); return; } setSiteBusy(true); setSiteMessage(null); try { setSiteResults(await searchSiteLocations({ apiBaseUrl: runtime.apiBaseUrl, projectId: runtime.projectId }, siteSearch)); } catch (error) { setSiteResults([]); setSiteMessage(error instanceof ApiContractError ? error.message : 'Place search is unavailable.'); } finally { setSiteBusy(false); } };
+  const selectSearchResult = (result: typeof siteResults[number]) => { updateCoordinates(result.coordinates.latitudeDeg, result.coordinates.longitudeDeg); setSiteIdentity(result.displayName); setSiteResults([]); setSiteMessage('Location selected from ' + result.sourceIdentifier + '; confirm it to persist.'); };
+
+  const confirmSiteLocation = async () => {
+    const runtime = configuredBackendRuntime();
+    if (!runtime?.projectId || !Number.isFinite(inputs.latitudeDeg) || !Number.isFinite(inputs.longitudeDeg)) { setSiteMessage('Backend project configuration or valid coordinates are required for confirmation.'); return; }
+    setSiteBusy(true); setSiteMessage(null);
+    try { await saveSiteLocation({ apiBaseUrl: runtime.apiBaseUrl, projectId: runtime.projectId }, { latitudeDeg: inputs.latitudeDeg, longitudeDeg: inputs.longitudeDeg, locationIdentity: siteIdentity.trim() || 'Confirmed site location', state: 'KNOWN', source: 'USER_CONFIRMED_MAP_WORKSPACE', provenance: { source: 'Jaryan map workspace', retrievalContext: 'Explicit user confirmation', authorityStatus: 'NON_AUTHORITATIVE', precision: 'User-selected coordinate; not a legal parcel survey', confirmedAt: new Date().toISOString() }, boundary: siteBoundary }); setSiteState('CONFIRMED'); setSiteMessage('Site location and boundary persisted as the project site identity.'); } catch (error) { setSiteMessage(error instanceof ApiContractError ? error.message : 'Site location could not be persisted.'); } finally { setSiteBusy(false); }
   };
 
   const resetInputs = () => {
@@ -515,7 +688,7 @@ export function EngineeringPortal() {
         </div>
         <div className="command-bar__title">
           <span className="breadcrumb">Workspace / Site study / Local session</span>
-          <h1>{activeView === 'Overview' ? 'Engineering field console' : VIEW_PURPOSE[activeView]?.title ?? activeView}</h1>
+          <h1>{activeView === 'Overview' ? 'Project overview' : activeView === 'Basis' ? 'Engineering basis' : VIEW_PURPOSE[activeView]?.title ?? activeView}</h1>
         </div>
         <div className="command-bar__actions">
           <StatusPill tone={isRecalculating ? 'caution' : 'good'}>
@@ -528,10 +701,13 @@ export function EngineeringPortal() {
         </div>
       </header>
 
-      {activeView !== 'Overview' ? (
+      {activeView === 'Basis' ? (
+        <BasisWorkspace />
+      ) : activeView !== 'Overview' ? (
         <UnavailableView name={activeView} onBack={() => setActiveView('Overview')} />
       ) : (
       <>
+      <ProjectDashboard projectName={projectName} onNavigate={setActiveView} />
       <div id="workspace-overview" className="workspace-main">
       <WorkspaceSection className="workspace-hero">
         <div>
@@ -548,15 +724,18 @@ export function EngineeringPortal() {
         </div>
       </WorkspaceSection>
       <IntegrityOverview />
+      <BackendAccessStatus />
+      <GovernedExecutionPanel />
+      <EngineeringRequirementPanel />
       <EvidenceChain
         nodes={[
-          { label: 'Physical asset', identity: 'ASSET-UNKNOWN', state: 'UNKNOWN', detail: 'No canonical asset identity in this session' },
-          { label: 'Engineering model', identity: 'MODEL-LOCAL-SCREEN', state: 'LOCAL_VERIFIED', detail: 'Deterministic screening model' },
-          { label: 'Calculation', identity: 'CALC-LOCAL-SESSION', state: 'CURRENT', detail: 'Recomputed from settled user inputs' },
-          { label: 'Evidence', identity: 'EVIDENCE-UNATTACHED', state: 'REVIEW_REQUIRED', detail: 'Field measurements are required' },
-          { label: 'Decision', identity: 'DECISION-UNKNOWN', state: 'UNKNOWN', detail: 'No engineering decision recorded' },
-          { label: 'Document', identity: 'DOC-PRINT-OPTIONAL', state: 'NON_AUTHORITATIVE', detail: 'Printable downstream report only' },
-          { label: 'Revision', identity: 'REVISION-UNKNOWN', state: 'UNKNOWN', detail: 'No historical lineage in local session' },
+          { label: 'Physical asset', identity: null, state: 'UNKNOWN', detail: 'No canonical asset identity is supplied by the application.' },
+          { label: 'Engineering model', identity: null, state: 'LOCAL_VERIFIED', detail: 'Local deterministic screening model; not a persisted engineering artifact.' },
+          { label: 'Calculation', identity: null, state: 'UNRESOLVED', detail: 'Local recomputation is not a governed backend execution or snapshot.' },
+          { label: 'Evidence', identity: null, state: 'UNRESOLVED', detail: 'Required field measurements have no connected evidence record.' },
+          { label: 'Decision', identity: null, state: 'UNKNOWN', detail: 'No backend decision identity, rationale, or authority is available.' },
+          { label: 'Document', identity: null, state: 'NON_AUTHORITATIVE', detail: 'Printable presentation output only; no controlled document identity.' },
+          { label: 'Revision', identity: null, state: 'UNKNOWN', detail: 'No immutable execution snapshot or historical lineage is available.' },
         ]}
       />
       </div>
@@ -655,18 +834,16 @@ export function EngineeringPortal() {
               </button>
               {mapEnabled && (
                 <div className="map-panel">
-                  <SiteMap
-                    latitude={inputs.latitudeDeg}
-                    longitude={inputs.longitudeDeg}
-                    onCoordinateChange={updateCoordinates}
-                  />
-                  <p>
-                    Map tiles come from OpenStreetMap over the network. Availability
-                    is best-effort; no offline map or geocoding is provided.
-                  </p>
+                  <SiteMap latitude={inputs.latitudeDeg} longitude={inputs.longitudeDeg} boundary={siteBoundary} onCoordinateChange={updateCoordinates} onBoundaryChange={setSiteBoundary} />
+                  <div className="site-confirmation"><label>Search place or address<input value={siteSearch} onChange={event => setSiteSearch(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') void searchSites(); }} /></label><button className="text-button" type="button" onClick={() => void searchSites()} disabled={siteBusy}>Search geographic candidates</button>{siteResults.length > 0 && <ul className="site-search-results">{siteResults.map(result => <li key={result.displayName + result.coordinates.latitudeDeg}><button type="button" onClick={() => selectSearchResult(result)}><strong>{result.displayName}</strong><small>{result.coordinates.latitudeDeg.toFixed(5)}, {result.coordinates.longitudeDeg.toFixed(5)} · {result.precision}</small></button></li>)}</ul>}<label>Site identity<input value={siteIdentity} onChange={event => setSiteIdentity(event.target.value)} /></label><div className="coordinate-readout"><span>Location state</span><strong>{siteState}</strong></div><div className="coordinate-readout"><span>Boundary</span><strong>{boundaryMetrics ? boundaryMetrics.areaM2.toFixed(1) + ' m² · ' + boundaryMetrics.perimeterM.toFixed(1) + ' m · ' + boundaryMetrics.vertexCount + ' vertices' : 'UNKNOWN / not enough vertices'}</strong></div><button className="primary-button" type="button" onClick={() => void confirmSiteLocation()} disabled={siteBusy}>{siteBusy ? 'Persisting site…' : 'Confirm and persist site'}</button>{siteMessage && <p role="status">{siteMessage}</p>}</div>
+                  <p>OpenStreetMap tiles provide geographic context only; they are not legal parcel or building authority. Boundary geometry is user-defined and preliminary.</p>
                 </div>
               )}
             </InputGroup>
+
+            <SiteIntelligencePanel />
+
+            <ArchitecturalSiteAnalysisPanel />
 
             <InputGroup
               icon={icons.soil}
@@ -1216,7 +1393,7 @@ export function EngineeringPortal() {
         <dl className="print-meta">
           <div><dt>Generated</dt><dd>{generatedAt || 'Current browser session'}</dd></div>
           <div><dt>Coordinates</dt><dd>{settledInputs.latitudeDeg}, {settledInputs.longitudeDeg}</dd></div>
-          <div><dt>Data source</dt><dd>User input + hardcoded assumptions</dd></div>
+          <div><dt>Data source</dt><dd>User input + declared model assumptions</dd></div>
           <div><dt>Persistence</dt><dd>None; session-local</dd></div>
         </dl>
         <section>

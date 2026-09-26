@@ -69,6 +69,26 @@ export class DurableCalculationSnapshotRepository
     return snapshot;
   }
 
+  async listByProject(
+    projectId: string,
+  ): Promise<readonly DurableCalculationSnapshot[]> {
+    const rows = await this.prisma.durableCalculationSnapshot.findMany({
+      where: { projectId },
+      orderBy: { snapshotId: 'asc' },
+    });
+    return rows.map((row) => {
+      const snapshot = deserializeDurableCalculationSnapshot(String(row.payload));
+      try {
+        assertPersistedSnapshotFingerprint(row.fingerprint, snapshot.fingerprint);
+      } catch {
+        throw new Error(
+          `Durable calculation snapshot fingerprint mismatch for ${snapshot.snapshotId}.`,
+        );
+      }
+      return snapshot;
+    });
+  }
+
   async findByCalculationIdentity(
     projectId: string,
     calculationIdentity: EngineeringArtifactIdentity,

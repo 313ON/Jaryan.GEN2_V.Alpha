@@ -1,6 +1,7 @@
 import {
   createEngineeringKnowledgePackageFromPrimitive,
   createEngineeringKnowledgeRegistry,
+  engineeringExecutionReference,
   historicalEvidenceBinding,
   type DurableCalculationSnapshot,
   type EngineeringKnowledgeRegistry,
@@ -8,6 +9,7 @@ import {
   type HistoricalEvidenceBinding,
   type SuperAdobeGeometryInputs,
   validateSuperAdobeGeometryInputs,
+  verifyDurableCalculationSnapshotFingerprint,
 } from '@jaryan/shared-domain';
 import type {
   DurableCalculationSnapshotStore,
@@ -55,10 +57,12 @@ export interface HistoricalEvidenceResult {
     | 'NOT_FOUND'
     | 'AMBIGUOUS'
     | 'INVALID'
-    | 'UNKNOWN';
+    | 'UNKNOWN'
+    | 'UNVERIFIABLE';
   readonly calculationIdentity: EngineeringArtifactIdentity | null;
   readonly snapshot: DurableCalculationSnapshot | null;
   readonly reconstruction: unknown | null;
+  readonly fingerprintVerification: ReturnType<typeof verifyDurableCalculationSnapshotFingerprint> | null;
   readonly diagnostic?: string;
 }
 
@@ -134,6 +138,7 @@ export class GovernedSuperAdobeRuntime {
         calculationIdentity: binding.calculationIdentity,
         snapshot: null,
         reconstruction: null,
+        fingerprintVerification: null,
       };
     }
     if (!this.registry.contains(binding.calculationIdentity.id)) {
@@ -155,6 +160,7 @@ export class GovernedSuperAdobeRuntime {
       calculationIdentity: resolution.calculationIdentity,
       snapshot: resolution.snapshot,
       reconstruction: resolution.reconstruction,
+      fingerprintVerification: resolution.fingerprintVerification,
       ...(resolution.diagnostic === undefined
         ? {}
         : { diagnostic: resolution.diagnostic }),
@@ -172,6 +178,7 @@ export class GovernedSuperAdobeRuntime {
         calculationIdentity: null,
         snapshot: null,
         reconstruction: null,
+        fingerprintVerification: null,
       };
     }
     const snapshot = await this.store.get(context.projectId, snapshotId);
@@ -181,12 +188,19 @@ export class GovernedSuperAdobeRuntime {
         calculationIdentity: null,
         snapshot: null,
         reconstruction: null,
+        fingerprintVerification: null,
       };
     }
     return this.readHistoricalEvidence(context, {
       calculationIdentity: snapshot.calculationIdentity,
       snapshotId,
     });
+  }
+
+  async listSnapshots(
+    context: AuthorizedProjectContext,
+  ): Promise<readonly DurableCalculationSnapshot[]> {
+    return this.store.listByProject(context.projectId);
   }
 }
 
@@ -258,6 +272,10 @@ class TrackingSnapshotStore implements DurableCalculationSnapshotStore {
 
   async get<TInputs, TOutputs>(projectId: string, snapshotId: string) {
     return this.inner.get<TInputs, TOutputs>(projectId, snapshotId);
+  }
+
+  listByProject(projectId: string) {
+    return this.inner.listByProject(projectId);
   }
 
   findByCalculationIdentity(projectId: string, identity: EngineeringArtifactIdentity) {

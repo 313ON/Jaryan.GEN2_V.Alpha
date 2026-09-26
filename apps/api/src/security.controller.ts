@@ -1,12 +1,16 @@
 import {
+  Body,
   Controller,
   ForbiddenException,
   Get,
   Headers,
   NotFoundException,
   Param,
+  Post,
+  Res,
   UnauthorizedException,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import {
   RuntimeSecurityError,
   RuntimeSecurityService,
@@ -36,6 +40,41 @@ export class SecurityController {
         userId: context.principal.userId,
         membershipRole: context.membershipRole,
       };
+    } catch (error) {
+      throw toHttpError(error);
+    }
+  }
+
+  @Get('projects')
+  async projects(@Headers('cookie') cookieHeader?: string) {
+    try {
+      const projects = await this.security.listProjects(readSessionCookie(cookieHeader));
+      return projects.map((project) => ({
+        projectId: project.id,
+        name: project.name ?? project.id,
+        description: project.description ?? null,
+      }));
+    } catch (error) {
+      throw toHttpError(error);
+    }
+  }
+
+  /** Developer transport for an existing session fixture; it does not create credentials. */
+  @Post('auth/developer-session')
+  async developerSession(
+    @Body() body: { readonly sessionId?: string },
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const sessionId = body?.sessionId;
+    try {
+      await this.security.authenticate(sessionId);
+      response.cookie('jaryan_session', sessionId, {
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: false,
+        path: '/',
+      });
+      return { authenticated: true };
     } catch (error) {
       throw toHttpError(error);
     }

@@ -23,3 +23,8 @@ export * from './durable-calculation-snapshot.ts';
 export * from './historical-calculation-evidence-resolution.ts';
 export * from './governed-superadobe-runtime.ts';
 export * from './engineering-model-referent-query.ts';
+export * from './engineering-requirement-package.ts';
+export * from './geographic-evidence.ts';
+
+export * from './site-intelligence.ts';
+export * from './architectural-site-analysis.ts';

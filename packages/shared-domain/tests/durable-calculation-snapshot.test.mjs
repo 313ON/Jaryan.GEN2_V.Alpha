@@ -10,6 +10,8 @@ import {
   createEngineeringKnowledgeRegistry,
   rowWeightPrimitive,
   validateDurableCalculationSnapshot,
+  durableCalculationSnapshotFingerprintH1,
+  verifyDurableCalculationSnapshotFingerprint,
 } from '@jaryan/shared-domain';
 
 const packageFor = (volumeM3 = 1, version = '1') =>
@@ -83,6 +85,30 @@ test('completed snapshots preserve mandatory fields, outputs, and explicit prove
       edge.fromId === snapshot.provenanceBindings.result.id &&
       edge.toId === snapshot.provenanceBindings.calculation.id,
   ));
+});
+
+test('versioned verification selects H1 for legacy evidence and H2 for current evidence', () => {
+  const current = createDurableCalculationSnapshot(input({
+    originExecution: {
+      kind: 'ENGINEERING_EXECUTION_SNAPSHOT',
+      projectId: 'project-1',
+      executionId: 'execution-1',
+    },
+    algorithmVersion: '1',
+  }));
+  const { originExecution: _originExecution, ...historicalShape } = current;
+  const historical = {
+    ...historicalShape,
+    fingerprint: durableCalculationSnapshotFingerprintH1(historicalShape),
+  };
+
+  const h1 = verifyDurableCalculationSnapshotFingerprint(historical);
+  const h2 = verifyDurableCalculationSnapshotFingerprint(current);
+  assert.equal(h1.status, 'VERIFIED_HISTORICAL');
+  assert.equal(h1.generation, 'H1');
+  assert.equal(h2.status, 'VERIFIED_CURRENT');
+  assert.equal(h2.generation, 'H2');
+  assert.equal(verifyDurableCalculationSnapshotFingerprint({ ...historical, fingerprint: current.fingerprint }).status, 'UNVERIFIABLE');
 });
 
 test('failed snapshots preserve diagnostics and no authoritative outputs', () => {

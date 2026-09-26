@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import dotenv from 'dotenv';
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
+import { resolveReleaseE2eDatabaseUrl } from './release-e2e-target.mjs';
 
 dotenv.config({
   path: fileURLToPath(new URL('../../../.env', import.meta.url)),
@@ -19,9 +20,13 @@ const ids = {
   projectA: randomUUID(),
   projectB: randomUUID(),
 };
+const historicalIds = {
+  user: randomUUID(),
+  session: randomUUID(),
+};
 
 test('release path proves authenticated project isolation and exact evidence retrieval', async () => {
-  const connectionString = process.env.PRISMA_DIRECT_TCP_URL;
+  const { value: connectionString } = resolveReleaseE2eDatabaseUrl();
   assert.match(
     connectionString ?? '',
     /^postgres(?:ql)?:\/\//,
@@ -169,6 +174,80 @@ test('release path proves authenticated project isolation and exact evidence ret
   }
 });
 
+test('developer fixture resolves existing H1 history without changing historical rows', async () => {
+  const { value: connectionString } = resolveReleaseE2eDatabaseUrl();
+  const prisma = new PrismaClient({
+    adapter: new PrismaPg({ connectionString }),
+  });
+  const port = 3018;
+  const api = spawn(process.execPath, ['dist/main.js'], {
+    cwd: apiDirectory,
+    env: { ...process.env, PRISMA_DIRECT_TCP_URL: connectionString, PORT: String(port) },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+
+  try {
+    const historicalRow = await prisma.durableCalculationSnapshot.findFirst({
+      orderBy: { snapshotId: 'asc' },
+      select: { projectId: true, snapshotId: true, payload: true },
+    });
+    assert.ok(historicalRow, 'The existing historical snapshot population is required.');
+    const payload = JSON.parse(String(historicalRow.payload));
+    await prisma.user.create({
+      data: {
+        id: historicalIds.user,
+        email: `historical-fixture-${historicalIds.user}@example.invalid`,
+        passwordHash: 'fixture-only',
+        name: 'Historical Developer Fixture',
+      },
+    });
+    await prisma.session.create({
+      data: {
+        id: historicalIds.session,
+        userId: historicalIds.user,
+        expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+      },
+    });
+    await prisma.projectMember.create({
+      data: { projectId: historicalRow.projectId, userId: historicalIds.user, role: 'OWNER' },
+    });
+
+    await waitForHealthAt(api, port);
+    const cookie = `jaryan_session=${historicalIds.session}`;
+    const projects = await requestAt('/projects', port, { cookie });
+    assert.equal(projects.status, 200);
+    assert.ok(projects.body.some((project) => project.projectId === historicalRow.projectId));
+
+    const snapshots = await requestAt(
+      `/projects/${historicalRow.projectId}/calculations/snapshots`,
+      port,
+      { cookie },
+    );
+    assert.equal(snapshots.status, 200);
+    const listed = snapshots.body.find((snapshot) => snapshot.snapshotId === historicalRow.snapshotId);
+    assert.equal(listed.fingerprintVerification.status, 'VERIFIED_HISTORICAL');
+    assert.equal(listed.fingerprintVerification.generation, 'H1');
+
+    const evidence = await requestAt(
+      `/projects/${historicalRow.projectId}/calculations/${payload.calculationIdentity.id}/evidence/${historicalRow.snapshotId}`,
+      port,
+      { cookie },
+    );
+    assert.equal(evidence.status, 200);
+    assert.equal(evidence.body.status, 'RESOLVED');
+    assert.equal(evidence.body.snapshot.snapshotId, historicalRow.snapshotId);
+    assert.equal(evidence.body.fingerprintVerification.status, 'VERIFIED_HISTORICAL');
+    assert.equal(evidence.body.fingerprintVerification.generation, 'H1');
+    assert.equal(evidence.body.snapshot.calculationIdentity.id, payload.calculationIdentity.id);
+  } finally {
+    api.kill();
+    await prisma.projectMember.deleteMany({ where: { userId: historicalIds.user } });
+    await prisma.session.deleteMany({ where: { id: historicalIds.session } });
+    await prisma.user.deleteMany({ where: { id: historicalIds.user } });
+    await prisma.$disconnect();
+  }
+});
+
 async function waitForHealth(api) {
   const started = Date.now();
   while (Date.now() - started < 15000) {
@@ -184,7 +263,26 @@ async function waitForHealth(api) {
   throw new Error('API did not become healthy within 15 seconds.');
 }
 
+async function waitForHealthAt(api, port) {
+  const started = Date.now();
+  while (Date.now() - started < 15000) {
+    try {
+      const response = await fetch(`http://127.0.0.1:${port}/health`);
+      if (response.ok) return;
+    } catch {
+      // The API is still starting.
+    }
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+  api.kill();
+  throw new Error(`API did not become healthy on port ${port} within 15 seconds.`);
+}
+
 async function request(path, options = {}) {
+  return requestAt(path, port, options);
+}
+
+async function requestAt(path, port, options = {}) {
   const response = await fetch(`http://127.0.0.1:${port}${path}`, {
     method: options.method ?? 'GET',
     headers: {

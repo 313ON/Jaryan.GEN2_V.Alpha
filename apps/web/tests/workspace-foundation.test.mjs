@@ -18,6 +18,8 @@ test('workspace foundation preserves explicit engineering state semantics', asyn
 
   for (const state of [
     'UNKNOWN',
+    'UNRESOLVED',
+    'CONFLICTING',
     'VERIFIED',
     'REVIEW_REQUIRED',
     'INVALID',
@@ -31,6 +33,21 @@ test('workspace foundation preserves explicit engineering state semantics', asyn
   assert.match(component, /aria-label=\{`\$\{stateLabels\[state\]\}/);
   assert.match(component, /EvidenceChain/);
   assert.match(component, /WorkspaceNavigation/);
+  assert.match(component, /BackendAccessStatus/);
+  assert.match(component, /Validation/);
+  assert.match(component, /Approval/);
+});
+
+test('workspace navigation exposes only implemented views', async () => {
+  const component = await readFile(componentPath, 'utf8');
+  const navigation = component.slice(
+    component.indexOf('export const navigation'),
+    component.indexOf('export function WorkspaceNavigation'),
+  );
+
+  assert.match(navigation, /items: \['Overview'\]/);
+  assert.match(navigation, /items: \['Basis'\]/);
+  assert.doesNotMatch(navigation, /Calculations|Evidence|Decisions|Revisions|Documents|Knowledge Graph|AI Analysis|Runtime|Audit|Releases|Users/);
 });
 
 test('portal projects existing application output without fabricating engineering records', async () => {
@@ -38,10 +55,11 @@ test('portal projects existing application output without fabricating engineerin
 
   assert.match(portal, /IntegrityOverview/);
   assert.match(portal, /EvidenceChain/);
-  assert.match(portal, /ASSET-UNKNOWN/);
-  assert.match(portal, /DECISION-UNKNOWN/);
+  assert.match(portal, /identity: null/);
+  assert.match(portal, /No canonical asset identity/);
+  assert.match(portal, /No backend decision identity/);
   assert.match(portal, /NON_AUTHORITATIVE/);
-  assert.doesNotMatch(portal, /P-204|CALC-204|REV-03/);
+  assert.doesNotMatch(portal, /ASSET-UNKNOWN|MODEL-LOCAL-SCREEN|CALC-LOCAL-SESSION|EVIDENCE-UNATTACHED|DECISION-UNKNOWN|DOC-PRINT-OPTIONAL|REVISION-UNKNOWN/);
 });
 
 test('document shell declares Persian RTL and technical isolation is styled', async () => {

@@ -26,6 +26,9 @@ export interface DurableCalculationSnapshotStore {
     projectId: string,
     snapshotId: string,
   ) => Promise<DurableCalculationSnapshot<TInputs, TOutputs> | null>;
+  readonly listByProject: (
+    projectId: string,
+  ) => Promise<readonly DurableCalculationSnapshot[]>;
   readonly findByCalculationIdentity: (
     projectId: string,
     calculationIdentity: EngineeringArtifactIdentity,
@@ -73,6 +76,17 @@ export class InMemoryDurableCalculationSnapshotStore
       TInputs,
       TOutputs
     >;
+  }
+
+  async listByProject(
+    projectId: string,
+  ): Promise<readonly DurableCalculationSnapshot[]> {
+    assertProjectId(projectId);
+    const snapshots = this.records
+      .filter((record) => record.projectId === projectId)
+      .sort((left, right) => left.snapshotId.localeCompare(right.snapshotId))
+      .map((record) => deserializeDurableCalculationSnapshot(record.serialized));
+    return Object.freeze(snapshots);
   }
 
   async findByCalculationIdentity(

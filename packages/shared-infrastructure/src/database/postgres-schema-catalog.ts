@@ -18,6 +18,7 @@ const APPLICATION_TABLES = [
   'Project',
   'ProjectMember',
   'Session',
+  'SiteLocation',
   'Structure',
   'User',
 ] as const;

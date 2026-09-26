@@ -1,0 +1,10 @@
+CREATE TABLE "SiteIntelligenceEvidenceSnapshot" ("storageId" TEXT NOT NULL, "projectId" TEXT NOT NULL, "snapshotId" TEXT NOT NULL, "siteLocationId" TEXT NOT NULL, "fingerprint" TEXT NOT NULL, "payload" JSONB NOT NULL, "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, CONSTRAINT "SiteIntelligenceEvidenceSnapshot_pkey" PRIMARY KEY ("storageId"));
+CREATE UNIQUE INDEX "SiteIntelligenceEvidenceSnapshot_snapshotId_key" ON "SiteIntelligenceEvidenceSnapshot"("snapshotId");
+CREATE INDEX "SiteIntelligenceEvidenceSnapshot_projectId_snapshotId_idx" ON "SiteIntelligenceEvidenceSnapshot"("projectId", "snapshotId");
+CREATE INDEX "SiteIntelligenceEvidenceSnapshot_projectId_createdAt_idx" ON "SiteIntelligenceEvidenceSnapshot"("projectId", "createdAt");
+ALTER TABLE "SiteIntelligenceEvidenceSnapshot" ADD CONSTRAINT "SiteIntelligenceEvidenceSnapshot_projectId_fkey" FOREIGN KEY ("projectId") REFERENCES "Project"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+CREATE TABLE "ArchitecturalSiteAnalysisSnapshot" ("storageId" TEXT NOT NULL, "projectId" TEXT NOT NULL, "snapshotId" TEXT NOT NULL, "siteLocationId" TEXT NOT NULL, "fingerprint" TEXT NOT NULL, "payload" JSONB NOT NULL, "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, CONSTRAINT "ArchitecturalSiteAnalysisSnapshot_pkey" PRIMARY KEY ("storageId"));
+CREATE UNIQUE INDEX "ArchitecturalSiteAnalysisSnapshot_snapshotId_key" ON "ArchitecturalSiteAnalysisSnapshot"("snapshotId");
+CREATE INDEX "ArchitecturalSiteAnalysisSnapshot_projectId_snapshotId_idx" ON "ArchitecturalSiteAnalysisSnapshot"("projectId", "snapshotId");
+CREATE INDEX "ArchitecturalSiteAnalysisSnapshot_projectId_createdAt_idx" ON "ArchitecturalSiteAnalysisSnapshot"("projectId", "createdAt");
+ALTER TABLE "ArchitecturalSiteAnalysisSnapshot" ADD CONSTRAINT "ArchitecturalSiteAnalysisSnapshot_projectId_fkey" FOREIGN KEY ("projectId") REFERENCES "Project"("id") ON DELETE RESTRICT ON UPDATE CASCADE;

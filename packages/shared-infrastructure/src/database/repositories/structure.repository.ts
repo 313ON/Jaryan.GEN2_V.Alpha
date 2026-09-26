@@ -6,7 +6,7 @@ import { Structure, Prisma } from '@prisma/client';
 export class StructureRepository {
   constructor(private prisma: PrismaService) {}
 
-  async createForProject(projectId: string, data: Omit<Prisma.StructureCreateInput, 'project'>): Promise<Structure> {
+  async createForProject(projectId: string, data: Omit<Prisma.StructureUncheckedCreateInput, 'projectId'>): Promise<Structure> {
     return this.prisma.structure.create({
       data: { ...data, projectId },
     });
