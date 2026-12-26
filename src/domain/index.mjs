@@ -1,26 +1,27 @@
 import { asset, model } from './models.mjs';
 import { calculate } from './calculation.mjs';
-import { decision, document, evidence, knowledge } from './provenance.mjs';
+import { decision, document, evidence, knowledge, source } from './provenance.mjs';
 import { canonical, check, fields, resolver, same, text } from './validation.mjs';
 export { canonical, digest } from './validation.mjs';
 
 const types = {
-  asset: { build: asset, keys: ['category', 'location', 'parent', 'lifecycle'] },
+  asset: { build: asset, keys: ['category', 'location', 'identityReference', 'parent', 'lifecycle'] },
   model: { build: model, keys: ['asset', 'modelType', 'properties', 'geometry'] },
   calculation: {
     build: calculate,
     keys: ['model', 'definition', 'radius', 'height', 'innerRadius', 'uncertainty', 'thickness', 'courseHeight'],
   },
   evidence: {
-    build: evidence, keys: ['target', 'source', 'classification', 'content', 'confidence', 'expectedHash'],
+    build: evidence, keys: ['target', 'source', 'sourceRef', 'provenanceVersion', 'classification', 'content', 'confidence', 'expectedHash'],
     from: 'unknown', reviews: ['validated', 'disputed'],
   },
+  source: { build: source, keys: ['origin', 'purpose', 'locator', 'content', 'expectedHash'] },
   decision: {
     build: decision, keys: ['target', 'evidence', 'calculation', 'rationale'],
     from: 'proposed', reviews: ['approved', 'rejected'],
   },
   knowledge: {
-    build: knowledge, keys: ['source', 'claim', 'origin', 'evidence', 'conflict'],
+    build: knowledge, keys: ['source', 'claim', 'origin', 'packageRef', 'knowledgeVersion', 'evidence', 'conflict'],
     from: 'unknown', reviews: ['trusted', 'disputed'],
   },
   document: { build: document, keys: ['source'] },
@@ -66,6 +67,7 @@ export function contextOf(record, heads) {
 
 export function derive({
   kind, data, records, previous = null, review = null, actorId, id, version, title, code,
+  legacyEvidence = false, legacyKnowledge = false,
 }) {
   check(typeof kind === 'string' && Object.hasOwn(types, kind), 'UNKNOWN_KIND', 'نوع رکورد معتبر نیست.');
   check(typeof code === 'string' && /^[A-Z][A-Z0-9._-]{1,39}$/.test(code), 'INVALID_CODE',
@@ -93,7 +95,7 @@ export function derive({
   const head = refs.byId.get(id);
   check(!head || (previous && same(head, previous) && head.hash === previous.hash),
     'IDENTITY_CONFLICT', 'شناسه قبلاً ثبت شده یا بازنگری مبنا دیگر جاری نیست.', 409);
-  const result = type.build({ id, version, title: label, code, data, previous, review, ...refs });
+  const result = type.build({ id, version, title: label, code, data, previous, review, legacyEvidence, legacyKnowledge, ...refs });
   if (review !== null) {
     check(canonical(result.data) === canonical(previous.data) && canonical(refs.links) === canonical(previous.links),
       'PROVENANCE_MISMATCH', 'محتوا یا ارجاع‌های بازنگری پیشین معتبر نیست.');
@@ -115,6 +117,8 @@ export function replay(record, records, previous = null) {
     const review = types[kind].reviews?.includes(status) ? status : null;
     const result = derive({
       kind, id, version, title, code, actorId, data: editableData(record), records, previous, review,
+      legacyEvidence: kind === 'evidence' && !Object.hasOwn(data, 'provenanceVersion'),
+      legacyKnowledge: kind === 'knowledge' && !Object.hasOwn(data, 'knowledgeVersion'),
     });
     return canonical(result) === canonical({ data, status, links });
   } catch {

@@ -30,14 +30,21 @@ export async function demoSession(repo,token) {
     const model=await create('model','MOD-01','مدل هندسی پی حلقوی',{asset:pin(base),modelType:'حلقه استوانه‌ای',
       geometry:'section-A / 01',properties:{'شعاع بیرونی (m)':3.5,'شعاع داخلی (m)':3,'ارتفاع (m)':0.45}})
     const run=await create('calculation','CAL-01','برآورد حجم پی',{model:pin(model),definition:'annulus-volume@1',radius:3.5,innerRadius:3,height:0.45,uncertainty:4})
-    const evidence=await create('evidence','EV-01','برداشت ابعاد پی',{target:pin(model),source:'دفتر میدانی ساختگی، صفحه ۱۲',classification:'field',
+    const source=await create('source','SRC-01','دفتر میدانی ساختگی',{origin:'field',purpose:'field-record',locator:'دفتر میدانی · صفحهٔ ۱۲',
+      content:'ثبت آزمایشی برای بخش ابعاد پی؛ داده‌ها ساختگی هستند.'})
+    const evidence=await create('evidence','EV-01','برداشت ابعاد پی',{target:pin(model),source:'دفتر میدانی ساختگی، صفحه ۱۲',sourceRef:pin(source),classification:'field',
       content:'در داده‌های تمرینی ارتفاع پی ۴۵ سانتی‌متر و عرض حلقه ۵۰ سانتی‌متر است.',confidence:90})
     const checked=await review(evidence,'validated','ابعاد با برداشت آزمایشی مطابقت دارد.')
     const decision=await create('decision','DEC-01','مبنای برآورد اولیه',{target:pin(base),calculation:pin(run),evidence:pin(checked),
       rationale:'مدل حلقه برای برآورد اولیهٔ حجم مصالح به کار رود. این تصمیم مجوز اجرا نیست.'})
     const approved=await review(decision,'approved','صرفاً برای برآورد تمرینی')
     await create('document','DOC-01','گزارش تصمیم برآورد پی',{source:pin(approved)})
-    await create('knowledge','KN-01','ابعاد ثبت‌شدهٔ پی',{origin:'external',source:'یادداشت آزمایشی پیمانکار',claim:'ارتفاع اسمی پی ۴۵ سانتی‌متر است.',evidence:pin(checked),conflict:null})
+    const packageRecord=await create('source','PKG-01','بسته دانشی آزمایشی پیمانکار',{
+      origin:'external',purpose:'knowledge-package',locator:'یادداشت آزمایشی · نسخهٔ ارائه‌شده',
+      content:'ارتفاع اسمی پی ۴۵ سانتی‌متر است؛ این داده ساختگی است.',
+    })
+    await create('knowledge','KN-01','ابعاد ثبت‌شدهٔ پی',{origin:'external',source:'یادداشت آزمایشی پیمانکار',
+      packageRef:pin(packageRecord),claim:'ارتفاع اسمی پی ۴۵ سانتی‌متر است.',evidence:pin(checked),conflict:null})
   }
   return issue(repo,{id:account.id,name:account.name,email},token,true)
 }

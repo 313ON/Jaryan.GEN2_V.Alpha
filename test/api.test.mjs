@@ -136,6 +136,8 @@ test('Loopback API: authorization, engineering lineage, replay and recovery', as
     assert.equal(history[0].actorId, session.user.id)
     await admin.expect(path(original), revision(history[0], assetData), 422)
     await admin.expect(collection, create('asset', 'AST-03', { ...assetData, parent: pin(original) }), 409)
+    await admin.expect(collection, create('asset', 'AST-REG1', { ...assetData, identityReference: 'REGISTRY/SITE-A/01' }))
+    await admin.expect(collection, create('asset', 'AST-REG2', { ...assetData, identityReference: 'REGISTRY/SITE-A/01' }), 409)
   })
 
   const [asset] = (await admin.expect(path(original))).history
@@ -154,6 +156,18 @@ test('Loopback API: authorization, engineering lineage, replay and recovery', as
     const failed = await add('calculation', 'RUN-03', { ...inputs, definition: 'annulus-volume@1', innerRadius: 5 })
     assert.equal(failed.status, 'failed')
     assert.equal(failed.data.value, null)
+    const typedInputs = {
+      model: pin(model), definition: 'annulus-volume@2', radius: { value: 3.2, unit: 'm' },
+      innerRadius: { value: 2, unit: 'm' }, height: { value: 2.4, unit: 'm' }, uncertainty: { value: null, unit: '%' },
+    }
+    const typedRun = await add('calculation', 'RUN-06', typedInputs)
+    assert.equal(typedRun.status, 'uncertain')
+    assert.equal(typedRun.data.validationStatus, 'preliminary')
+    assert.ok(Math.abs(typedRun.data.value - Math.PI * (3.2 ** 2 - 2 ** 2) * 2.4) < 1e-12)
+    assert.equal((await admin.expect(path(typedRun) + '/verify?version=1')).valid, true)
+    await admin.expect(collection, create('calculation', 'RUN-07', {
+      ...typedInputs, radius: { value: 3.2, unit: 'cm' },
+    }), 422)
     await admin.expect(collection, create('calculation', 'RUN-04', { ...inputs, value: 10 }), 422)
     await admin.expect(collection, create('calculation', 'RUN-05', { ...inputs, height: -1 }), 422)
     await admin.expect(path(run) + '/verify', undefined, 422)
@@ -161,7 +175,14 @@ test('Loopback API: authorization, engineering lineage, replay and recovery', as
     assert.equal((await admin.expect(path(run) + '/verify?version=1')).valid, true)
   })
 
-  const proof = { target: pin(run), source: 'دفتر میدانی', classification: 'field', confidence: 93, content: 'اندازه‌گیری\n۲٫۴ متر' }
+  const source = await add('source', 'SRC-01', {
+    origin: 'field', purpose: 'field-record', locator: 'دفتر میدانی · صفحهٔ ۲', content: 'برگهٔ اندازه‌گیری آزمایشی',
+  })
+  const packageRecord = await add('source', 'PKG-01', {
+    origin: 'external', purpose: 'knowledge-package', locator: 'یادداشت پیمانکار · نسخه ۱',
+    content: 'متن نمونهٔ بسته دانش؛ صرفاً دادهٔ آزمون.',
+  })
+  const proof = { target: pin(run), source: 'دفتر میدانی', sourceRef: pin(source), classification: 'field', confidence: 93, content: 'اندازه‌گیری\n۲٫۴ متر' }
   const evidence = await add('evidence', 'OBS-01', { ...proof, expectedHash: sha256(proof.content) })
   const decisionData = { target: pin(asset), evidence: pin(evidence), calculation: pin(run), rationale: 'تطبیق با اندازه‌گیری مستقل' }
   const proposal = await add('decision', 'DEC-01', decisionData)
@@ -170,6 +191,8 @@ test('Loopback API: authorization, engineering lineage, replay and recovery', as
     assert.equal(evidence.data.contentHash, sha256(proof.content))
     await admin.expect(collection, create('evidence', 'OBS-02', { ...proof, expectedHash: sha256('altered') }), 422)
     await admin.expect(collection, { ...create('evidence', 'OBS-03', proof), status: 'validated' }, 422)
+    const unlinked = await add('evidence', 'OBS-04', { ...proof, sourceRef: undefined })
+    await admin.expect(path(unlinked) + '/review', review(unlinked, 'validated'), 422)
     await admin.expect(collection, create('decision', 'DEC-02', { ...decisionData, evidence: null }), 422)
     await member.expect(path(evidence) + '/review', review(evidence, 'validated'), 403)
     await admin.expect(path(proposal) + '/review', review(proposal, 'approved'), 422)
@@ -192,10 +215,13 @@ test('Loopback API: authorization, engineering lineage, replay and recovery', as
     assert.equal(approved.version, 3)
     assert.ok(approved.links.some(link => link.id === checked.id && link.version === checked.version))
     const article = await add('knowledge', 'KN-02', {
-      origin: 'external', source: 'دفتر ثبت', claim: 'ابعاد با صورتجلسه همخوانی دارد.', evidence: pin(checked), conflict: null,
+      origin: 'external', source: 'دفتر ثبت', packageRef: pin(packageRecord),
+      claim: 'ابعاد با صورتجلسه همخوانی دارد.', evidence: pin(checked), conflict: null,
     })
     const trusted = await admin.expect(path(article) + '/review', review(article, 'trusted'))
     assert.equal(trusted.status, 'trusted')
+    assert.equal(trusted.data.packageRef.id, packageRecord.id)
+    assert.ok(trusted.links.some(link => link.id === packageRecord.id && link.version === packageRecord.version))
     const initial = await admin.request(download)
     assert.equal(initial.status, 200)
     assert.match(initial.headers.get('content-disposition'), /attachment/)

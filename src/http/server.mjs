@@ -1,6 +1,7 @@
 import {createServer} from 'node:http'
 import {randomUUID} from 'node:crypto'
 import {unitOfWork} from '../infra/repository.mjs'
+import {assertPersistencePort} from '../application/persistence.mjs'
 import {api} from '../application/service.mjs'
 import {fail,forbidden,missing} from '../application/common.mjs'
 import {version} from '../config.mjs'
@@ -32,7 +33,7 @@ async function payload(request) {
 
 export async function createApp({local,demo,log=()=>{}}) {
   const files=await assets()
-  const route=api({local:unitOfWork(local),demo:unitOfWork(demo)})
+  const route=api({local:assertPersistencePort(unitOfWork(local)),demo:assertPersistencePort(unitOfWork(demo))})
   let attempts=[]
   return createServer({requestTimeout:20000,headersTimeout:10000},async (request,response)=>{
     const requestId=randomUUID()

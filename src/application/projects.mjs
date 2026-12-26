@@ -17,6 +17,7 @@ async function owned(repo,user,orgId) {
   return org
 }
 export async function addProject(repo,user,orgId,value) {
+  await repo.lockOrganization(orgId)
   await owned(repo,user,orgId)
   const id=randomUUID(), name=line(value)
   await repo.addProject(orgId,id,name)
@@ -34,6 +35,7 @@ export async function manage(repo,user,scope,id,action,body) {
     fields(body,['name','version'])
     const name=line(body.name)
     const isOrg=scope==='organizations'
+    await (isOrg?repo.lockOrganization(id):repo.lockProject(id))
     const source=isOrg?await owned(repo,user,id):await access(repo,user,id,'admin')
     if (source.version!==body.version) stale()
     const updated=isOrg?await repo.renameOrg(id,name,body.version):await repo.renameProject(id,name,body.version)
@@ -42,6 +44,7 @@ export async function manage(repo,user,scope,id,action,body) {
     return {ok:true,id}
   }
   if (action!=='members' || scope!=='projects') missing()
+  await repo.lockProject(id)
   const project=await access(repo,user,id,'admin')
   fields(body,['email','role','previous'])
   if (!['admin','engineer','viewer','remove'].includes(body.role)) invalid()

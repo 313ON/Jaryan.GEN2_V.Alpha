@@ -3,6 +3,7 @@ import {canonical,derive,digest,replay} from '../domain/index.mjs'
 import {access,event,fail,fields,invalid,line,missing,stale,uuid} from './common.mjs'
 
 export async function save(repo,user,pid,input,rid=null,reviewing=false) {
+  await repo.lockProject(pid)
   const project=await access(repo,user,pid,reviewing?'admin':'engineer')
   fields(input,reviewing?['version','reason','status']:rid?['version','reason','title','data']:['title','data','kind','code','reason'])
   const records=await repo.heads(pid)

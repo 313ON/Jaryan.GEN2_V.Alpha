@@ -32,6 +32,8 @@ export function repository(tx) {
     addOrg: (id,name) => rows('INSERT INTO organizations(id,name) VALUES ($1,$2)',id,name),
     addOrgMember: (org,id,role) => rows('INSERT INTO org_members VALUES ($1,$2,$3) ON CONFLICT DO NOTHING',org,id,role),
     addProject: (org,id,name) => rows('INSERT INTO projects(org_id,id,name) VALUES ($1,$2,$3)',org,id,name),
+    lockOrganization: id => rows('SELECT id FROM organizations WHERE id=$1 FOR UPDATE',id),
+    lockProject: id => rows('SELECT id FROM projects WHERE id=$1 FOR UPDATE',id),
     renameOrg: (id,name,version) => one('UPDATE organizations SET name=$2,version=version+1 WHERE id=$1 AND version=$3 RETURNING id',id,name,version),
     renameProject: (id,name,version) => one('UPDATE projects SET name=$2,version=version+1 WHERE id=$1 AND version=$3 RETURNING id',id,name,version),
     members: pid => rows('SELECT id,name,email,role FROM users JOIN project_members ON user_id=id WHERE project_id=$1 ORDER BY name,id',pid),

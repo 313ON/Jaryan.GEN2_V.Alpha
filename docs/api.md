@@ -22,12 +22,13 @@ References are objects with id and version. Codes start with an uppercase Latin 
 
 | Kind | Data fields | Status or review |
 | --- | --- | --- |
-| asset | category, location, parent or null, lifecycle | planned, active, retired; no reversal |
+| asset | category, location, optional identityReference, parent or null, lifecycle | planned, active, retired; no reversal |
 | model | asset, modelType, properties (1–100 scalars), geometry (optional string) | valid |
-| calculation | model, definition, radius, height, uncertainty (% or null); innerRadius for annulus; thickness and courseHeight for dome | computed, uncertain, failed |
-| evidence | target, source, classification (test, reference, field), content, confidence (% or null), optional expectedHash | unknown → validated or disputed |
-| knowledge | source, origin (internal or external), claim, evidence and conflict (nullable) | unknown → trusted or disputed |
+| calculation | V1: scalar metre values. V2: model, definition, radius and height quantities (`{value,unit:'m'}`), uncertainty quantity (`{value,unit:'%'}`), plus innerRadius for annulus or thickness and courseHeight for dome | computed, uncertain, failed; every definition remains preliminary |
+| source | origin (field, internal, external), purpose (`field-record`, `reference`, `knowledge-package`), content, optional locator and expectedHash | unverified |
+| evidence | target, source label, optional sourceRef, classification (test, reference, field), content, confidence (% or null), optional expectedHash | unknown → validated or disputed; new validation requires sourceRef and positive confidence |
+| knowledge | source label, origin (internal or external), claim, optional packageRef, evidence and conflict (nullable) | unknown → trusted or disputed; new trust requires a pinned knowledge-package source and validated evidence |
 | decision | target, evidence, calculation, rationale | proposed → approved or rejected |
 | document | source (any other kind) | generated |
 
-Definitions: cylinder-volume@1, annulus-volume@1, dome-courses@1. See test/api.test.mjs for end-to-end requests and error handling.
+Definitions: cylinder-volume@1/@2, annulus-volume@1/@2, dome-courses@1/@2. `@1` preserves the original scalar format. `@2` records explicit units, definition and implementation fingerprints, runtime identity and a calculation output ID. Outputs remain preliminary. A supplied asset `identityReference` is a project-scoped physical registry key; exact duplicates are rejected, while absence does not establish physical distinctness. See test/api.test.mjs and test/ui.test.mjs for end-to-end requests and UI contract checks.

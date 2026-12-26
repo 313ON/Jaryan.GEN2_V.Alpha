@@ -1,4 +1,4 @@
-import { brand, logoNote, esc, icon, kinds, roles, statuses, fields, definitions, formulaPreview, categories, origins, options, reviews, describe, formError, formEnd, dialogHead, hint, btn, code, version } from './ui.js'
+import { brand, logoNote, esc, icon, kinds, roles, statuses, fields, definitions, formulaPreview, categories, origins, sourcePurposes, options, reviews, describe, formError, formEnd, dialogHead, hint, btn, code, version } from './ui.js'
 
 function input(name, label, value = '', attrs = '', optional = false) {
   return `<label>${esc(label)}<input name="${name}" value="${esc(value)}" ${optional ? '' : 'required'} ${attrs}></label>`
@@ -43,8 +43,8 @@ function decodeRef(value) {
   const [id,versionNumber] = value.split('@')
   return { id, version:Number(versionNumber) }
 }
-function referenceField(key, allowed, records, current, required = true) {
-  const possible = records.filter(record => allowed.includes(record.kind))
+function referenceField(key, allowed, records, current, required = true, accepts = () => true) {
+  const possible = records.filter(record => allowed.includes(record.kind) && accepts(record))
   const selected = encodeRef(current)
   const stale = current && !possible.some(record => encodeRef(record) === selected)
   const message = stale ? 'پیوند قدیمی است؛ نسخه جاری را انتخاب کنید' : possible.length ? 'انتخاب کنید' : `ابتدا ${allowed.map(kind => kinds[kind][0]).join(' یا ')} بسازید`
@@ -82,12 +82,17 @@ export function readProperties(form) {
   return result
 }
 function payloadFields(kind, records, data) {
-  const ref = (key, allowed, required = true) => referenceField(key,allowed,records,data[key],required)
+  const ref = (key, allowed, required = true, accepts) => referenceField(key,allowed,records,data[key],required,accepts)
   const string = (key, optional = false) => input(key,fields[key],data[key],'dir="auto"',optional)
-  const measure = (key, percent = false) => input(key,fields[key],data[key],`dir="ltr" type="number" step="any" ${percent ? 'min="0" max="100" placeholder="نامشخص"' : 'min="0" max="1000000"'}`,percent)
+  const measure = (key, percent = false) => {
+    const raw = data[key] && typeof data[key] === 'object' ? data[key].value : data[key]
+    return input(key,fields[key],raw,`dir="ltr" type="number" step="any" ${percent ? 'min="0" max="100" placeholder="نامشخص"' : 'min="0" max="1000000"'}`,percent)
+  }
   switch (kind) {
     case 'asset':
-      return `${string('category')}${string('location')}${select('lifecycle',fields.lifecycle,Object.fromEntries(['planned','active','retired'].map(key => [key,statuses[key]])),data.lifecycle)}${ref('parent',['asset'],false)}`
+      return `${string('category')}${string('location')}${input('identityReference',fields.identityReference,data.identityReference,'dir="ltr" maxlength="200"',true)}
+        ${select('lifecycle',fields.lifecycle,Object.fromEntries(['planned','active','retired'].map(key => [key,statuses[key]])),data.lifecycle)}${ref('parent',['asset'],false)}
+        ${hint('شناسهٔ فیزیکی را فقط از مرجع رسمی پروژه وارد کنید. نبود شناسه یا تفاوت دو شناسه، برابری فیزیکی را ثابت نمی‌کند.')}`
     case 'model':
       return `${ref('asset',['asset'])}${string('modelType')}${input('geometry','مرجع هندسه (اختیاری)',data.geometry,'dir="auto"',true)}
         <fieldset class="wide"><legend>ویژگی‌های مهندسی</legend>
@@ -101,12 +106,23 @@ function payloadFields(kind, records, data) {
         <div class="equation" dir="ltr" id="formula">${formulaPreview[definition]}</div>
         ${measure('radius')}${measure('height')}
         ${specific('annulus-volume@1',measure('innerRadius'))}
+        ${specific('annulus-volume@2',measure('innerRadius'))}
         ${specific('dome-courses@1',`${measure('thickness')}${measure('courseHeight')}
           <small class="wide">شعاع را در پای گنبد وارد کنید. برآورد بر مبنای نیم‌بیضی دورانی در میانه هر رج است و بازشوها را لحاظ نمی‌کند. حداکثر ۵۰۰ رج.</small>`)}
+        ${specific('dome-courses@2',`${measure('thickness')}${measure('courseHeight')}
+          <small class="wide">ورودی‌های نسخهٔ ۲ با متر و درصد ثبت می‌شوند. روش هندسی همچنان مقدماتی است. حداکثر ۵۰۰ رج.</small>`)}
         ${measure('uncertainty',true)}${hint('برآورد هندسی اولیه است و تأیید فنی یا سازه‌ای محسوب نمی‌شود. خالی گذاشتن عدم‌قطعیت یعنی مقدار آن مشخص نیست.')}`
     }
+    case 'source':
+      return `${select('origin',fields.origin,origins,data.origin ?? 'external')}${select('purpose',fields.purpose,sourcePurposes,data.purpose ?? 'reference')}
+        ${input('locator','نشانی یا محل منبع (اختیاری)',data.locator,'dir="auto"',true)}
+        ${area('content','متن اصلی منبع',data.content,'dir="auto"')}
+        ${input('expectedHash','هش تطبیقی SHA-256 (اختیاری)',data.expectedHash ?? '','dir="ltr" pattern="[a-fA-F0-9]{64}"',true)}
+        ${hint('شناسه، کد و نسخهٔ منبع هویت پایدار آن هستند. ثبت منبع و بررسی هش، درستی محتوا را تأیید نمی‌کند.')}`
     case 'evidence':
-      return `${ref('target',['asset','model','calculation'])}${string('source')}${select('classification',fields.classification,categories,data.classification)}
+      return `${ref('target',['asset','model','calculation'])}${input('source','عنوان یا توضیح منبع',data.source,'dir="auto"')}${select('classification',fields.classification,categories,data.classification)}
+        ${ref('sourceRef',['source'],false)}
+        <small class="wide">برای اعتبارسنجی شاهد باید نسخه مشخصی از منبع را انتخاب کنید. اگر منبع هنوز ثبت نشده، ابتدا آن را در بخش «منابع» بسازید.</small>
         ${area('content','متن شاهد، عیناً از منبع',data.content,'dir="auto"')}${measure('confidence',true)}
         ${input('expectedHash','هش تطبیقی SHA-256 (اختیاری)',data.expectedHash ?? '','dir="ltr" pattern="[a-fA-F0-9]{64}"',true)}
         ${hint('هش متن ورودی هنگام ثبت محاسبه می‌شود. اعتبارسنجی منبع، مرحله‌ای جداگانه است.')}`
@@ -114,11 +130,14 @@ function payloadFields(kind, records, data) {
       return `${ref('target',['asset','model'])}${ref('calculation',['calculation'])}${ref('evidence',['evidence'])}
         ${area('rationale',fields.rationale,data.rationale)}${hint('موضوع، شاهد و محاسبه باید به یک زنجیره مهندسی و نسخه‌های سازگار تعلق داشته باشند.')}`
     case 'knowledge':
-      return `${select('origin',fields.origin,origins,data.origin ?? 'external')}${string('source')}${area('claim','متن گزاره',data.claim,'dir="auto"')}
+      return `${select('origin',fields.origin,origins,data.origin ?? 'external')}${string('source')}
+        ${ref('packageRef',['source'],false,item => item.data.purpose === 'knowledge-package')}
+        <small class="wide">برای اعتماد به گزاره، نسخهٔ یک منبع با کاربرد «بسته دانش» و یک شاهد اعتبارسنجی‌شده لازم است.</small>
+        ${area('claim','متن گزاره',data.claim,'dir="auto"')}
         ${ref('evidence',['evidence'],false)}${ref('conflict',['knowledge'],false)}
         ${hint('گزاره جدید تا بررسی شواهد و رفع تعارض‌ها نامشخص می‌ماند. برای ورود از بیرون، منشأ خارجی را انتخاب کنید.')}`
     case 'document':
-      return `${ref('source',Object.keys(kinds).filter(key => key !== 'document'))}${hint('متن سند از نسخه انتخابی تولید می‌شود. برای استفاده از تغییرات بعدی منبع، نسخه تازه‌ای از سند بسازید.')}`
+      return `${ref('source',Object.keys(kinds).filter(key => !['document','source'].includes(key)))}${hint('متن سند از نسخه انتخابی تولید می‌شود. برای استفاده از تغییرات بعدی منبع، نسخه تازه‌ای از سند بسازید.')}`
   }
 }
 export function editor(kind, records, previous) {
@@ -136,20 +155,36 @@ export function editor(kind, records, previous) {
 }
 export function recordBody({kind,version:current}, values) {
   const { title, code:identifier, reason, ...data } = values
-  for (const key of ['parent','asset','model','target','calculation','evidence','conflict',...(kind === 'document' ? ['source'] : [])]) {
+  for (const key of ['parent','asset','model','target','calculation','evidence','conflict','sourceRef','packageRef',...(kind === 'document' ? ['source'] : [])]) {
     if (Object.hasOwn(data,key)) data[key] = decodeRef(data[key])
   }
   for (const key of ['radius','innerRadius','height','thickness','courseHeight','uncertainty','confidence']) {
     if (Object.hasOwn(data,key)) data[key] = data[key] === '' ? null : Number(data[key])
   }
+  if (kind === 'calculation' && data.definition?.endsWith('@2')) {
+    for (const key of ['radius','height','innerRadius','thickness','courseHeight']) {
+      if (Object.hasOwn(data,key)) data[key] = { value:data[key], unit:'m' }
+    }
+    data.uncertainty = { value:data.uncertainty, unit:'%' }
+  }
   if (data.expectedHash === '') delete data.expectedHash
+  if (data.locator === '') delete data.locator
+  if (data.sourceRef === null) delete data.sourceRef
+  if (data.packageRef === null) delete data.packageRef
   return { title, reason, data, ...(Number(current) ? { version:Number(current) } : { kind, code:identifier }) }
 }
 export function reviewForm(record) {
   const policy = reviews[record.kind]
+  const needsSource = record.kind === 'evidence' && !record.data.sourceRef
+  const needsPackage = record.kind === 'knowledge' && !record.data.packageRef
+  const needsProof = record.kind === 'knowledge' && !record.data.evidence
+  const blocked = needsSource || needsPackage || needsProof
   return `${dialogHead(policy.action)}<form class="padded" data-form="review" data-id="${record.id}" data-version="${record.version}">
     <p>${esc(record.title)} ${code(record.code)} ${version(record.version)}</p>
-    ${select('status','نتیجه بررسی',{'':'انتخاب کنید',[policy.yes]:statuses[policy.yes],[policy.no]:statuses[policy.no]})}
+    ${needsSource ? hint('برای اعتبارسنجی، ابتدا در نسخه جدید شاهد، منبع ثبت‌شده را پیوند دهید.','warn') : ''}
+    ${needsPackage ? hint('برای اعتماد، ابتدا در نسخه جدید گزاره، یک بسته دانش نسخه‌دار را پیوند دهید.','warn') : ''}
+    ${needsProof ? hint('برای اعتماد، ابتدا یک شاهد اعتبارسنجی‌شده را به گزاره پیوند دهید.','warn') : ''}
+    ${select('status','نتیجه بررسی',{'':'انتخاب کنید',...(!blocked ? {[policy.yes]:statuses[policy.yes]} : {}),[policy.no]:statuses[policy.no]})}
     ${area('reason','مبنای بررسی و تصمیم شما')}${formEnd('ثبت نتیجه بررسی')}</form>`
 }
 export function adminForm(action, session, workspace, id) {

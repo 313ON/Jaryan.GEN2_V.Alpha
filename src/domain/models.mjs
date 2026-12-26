@@ -2,6 +2,11 @@ import { check, choice, object, pin, text } from './validation.mjs';
 
 export function asset({ data, id, previous, resolve, byId }) {
   const lifecycle = choice(data.lifecycle, ['planned', 'active', 'retired']);
+  const identityReference = data.identityReference == null || data.identityReference === ''
+    ? '' : text(data.identityReference, 'شناسه مرجع فیزیکی', 200);
+  if (identityReference) check(![...byId.values()].some(record => record.kind === 'asset' &&
+    record.id !== id && record.data.identityReference === identityReference), 'DUPLICATE_PHYSICAL_REFERENCE',
+  'این شناسه مرجع فیزیکی قبلاً برای دارایی دیگری در پروژه ثبت شده است.', 409);
   if (previous) {
     const allowed = { planned: ['planned', 'active', 'retired'], active: ['active', 'retired'], retired: ['retired'] };
     check(allowed[previous.status]?.includes(lifecycle), 'INVALID_LIFECYCLE', 'بازگشت به مرحلهٔ قبلی چرخهٔ عمر مجاز نیست.');
@@ -22,6 +27,7 @@ export function asset({ data, id, previous, resolve, byId }) {
     data: {
       category: text(data.category, 'نوع دارایی'), location: text(data.location, 'موقعیت', 500),
       lifecycle, parent: parent ? pin(parent) : null,
+      ...(data.identityReference === undefined ? {} : { identityReference }),
     },
   };
 }

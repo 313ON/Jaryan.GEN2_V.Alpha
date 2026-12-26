@@ -4,6 +4,7 @@ const descriptions = {
   asset:'دارایی‌های فیزیکی، موقعیت و رابطه والد و فرزند',
   model:'مدل‌های معنایی و ویژگی‌های وابسته به نسخه مشخص دارایی',
   calculation:'برآوردهای هندسی اولیه و قابل بازاجرا، بدون تأییدیه سازه‌ای',
+  source:'ثبت متن، نشانی، هویت و نسخه منابع و بسته‌های دانش',
   evidence:'ردیابی منبع، یکپارچگی محتوا و وضعیت اعتبارسنجی',
   decision:'مسیر پیشنهاد تا تصویب، با ارجاع به محاسبات و شواهد',
   document:'سندهای تولیدشده از نسخه مشخص اطلاعات مهندسی',
@@ -103,12 +104,13 @@ function summary(row, records) {
   const { data } = row
   const linked = ref => ref ? code(records.find(head => head.id === ref.id)?.code ?? '—')+' '+version(ref.version) : '—'
   switch (row.kind) {
-    case 'asset': return `${esc(data.category)} · ${esc(data.location)}${data.parent ? `<small>والد: ${linked(data.parent)}</small>` : ''}`
+    case 'asset': return `${esc(data.category)} · ${esc(data.location)}${data.identityReference ? `<small>شناسه مرجع: ${code(data.identityReference)}</small>` : ''}${data.parent ? `<small>والد: ${linked(data.parent)}</small>` : ''}`
     case 'model': return `${esc(data.modelType)} · ${linked(data.asset)}`
     case 'calculation': return data.value == null ? esc(data.error) : code(`${data.value} ${data.unit}`)
     case 'decision': return linked(data.target)
-    case 'knowledge': return `${data.origin === 'external' ? 'خارجی' : 'داخلی'} · ${esc(data.source)}`
-    case 'evidence': return `${esc(data.source)} · ${data.confidence == null ? 'نامشخص' : num(data.confidence)+'٪'}`
+    case 'knowledge': return `${data.origin === 'external' ? 'خارجی' : 'داخلی'} · ${esc(data.source)}<small>${data.packageRef ? linked(data.packageRef) : 'بدون هویت بسته دانش'}</small>`
+    case 'source': return `${data.purpose === 'knowledge-package' ? 'بسته دانش' : data.purpose === 'field-record' ? 'ثبت میدانی' : 'مرجع'} · ${data.locator ? `<bdi>${esc(data.locator)}</bdi>` : 'بدون نشانی'}`
+    case 'evidence': return `${esc(data.source)} · ${data.confidence == null ? 'نامشخص' : num(data.confidence)+'٪'}<small>${data.sourceRef ? linked(data.sourceRef) : 'بدون پیوند به منبع'}</small>`
     case 'document': return linked(data.source)
   }
 }
@@ -174,7 +176,10 @@ function definitions(entries, records) {
     `<dt>${esc(fields[key] ?? key)}</dt><dd>${display(key,value,records)}</dd>`).join('')}</dl>`
 }
 function domeResult(data) {
-  const { courses, radius, height, bagLength, value } = data
+  const { courses, bagLength, value } = data
+  const radius = data.radius?.value ?? data.radius
+  const height = data.height?.value ?? data.height
+  const courseHeight = data.courseHeight?.value ?? data.courseHeight
   if (!courses?.length) return ''
   const scale = Math.min(240 / radius, 190 / height)
   const top = 212 - height * scale
@@ -198,7 +203,7 @@ function domeResult(data) {
         <path d="M300 7V222" stroke-dasharray="4 4"/>
         <path d="M42 212H558M${left} 218v10m0-5H${right}m0-5v10M37 ${top}h10m-5 0V212m-5 0h10"/>
       </g>
-      <g fill="#e7ac75" stroke="#815737" stroke-width="${Math.min(.95,data.courseHeight*scale*.22)}">${shapes}</g>
+      <g fill="#e7ac75" stroke="#815737" stroke-width="${Math.min(.95,courseHeight*scale*.22)}">${shapes}</g>
       <g fill="#234f48" text-anchor="middle" font-size="13" font-family="monospace" direction="ltr">
         <text x="300" y="242">D = ${format(2*radius)} m</text>
         <text transform="translate(30 ${(212+top)/2}) rotate(-90)">H = ${format(height)} m</text>
@@ -217,16 +222,20 @@ export function details(history, record, workspace) {
   const context = records.find(row => row.id === record.id)?.context
   const other = history.filter(row => row.version !== record.version)
   const policy = reviews[record.kind]
-  const dome = record.kind === 'calculation' && record.data.definition === 'dome-courses@1'
+  const dome = record.kind === 'calculation' && record.data.definition?.startsWith('dome-courses@')
   const { courses, ...attributes } = record.data
   const incoming = records.filter(row => row.links.some(edge => edge.id === record.id && edge.version === record.version))
   return `${dialogHead(record.title,tile(record.kind))}
     <div class="padded details-body">
-      <div class="inline">${code(record.code)}${badge(record.status)}<span class="spacer"></span>${esc(record.actor)} · ${date(record.at,true)}</div>
+      <div class="inline">${code(record.code)}${badge(record.status)}${record.kind === 'calculation' && record.data.validationStatus ? badge(record.data.validationStatus) : ''}<span class="spacer"></span>${esc(record.actor)} · ${date(record.at,true)}</div>
       <div class="versions" aria-label="تاریخچه نسخه‌ها">${history.map(row => `<button type="button" data-action="version" data-version="${row.version}" ${row.version === record.version ? 'aria-current="true"' : ''}>${version(row.version)}<small>${date(row.at)}</small></button>`).join('')}</div>
       ${!current ? hint('این یک نسخه تاریخی است. وضعیت آن را فقط در زمان ثبت در نظر بگیرید.','warn') : contexts[context] ? hint(`${contexts[context]}؛ قبل از اتکا به وضعیت این نسخه، پیوندهای آن را بررسی کنید.`,'warn') : ''}
       ${dome ? hint('برآورد اولیه با شعاع میانه هر رج؛ بدون کسر بازشوها و بدون بررسی سازه‌ای.') + domeResult(record.data) :
         record.kind === 'calculation' ? hint('این برآورد اولیه است و تأییدیه فنی ندارد.') : ''}
+      ${record.kind === 'source' ? hint('هش برای تطبیق متن ثبت‌شده است. اعتبار محتوای منبع باید جداگانه بررسی شود.') : ''}
+      ${record.kind === 'evidence' && !record.data.sourceRef ? hint('این نسخه شاهد به منبع ثبت‌شده پیوند ندارد.','warn') : ''}
+      ${record.kind === 'knowledge' && !record.data.packageRef ? hint('این نسخه گزاره هویت نسخه‌دار بسته دانش ندارد.','warn') : ''}
+      ${record.kind === 'knowledge' && !record.data.evidence ? hint('این نسخه گزاره به شاهد اعتبارسنجی‌شده پیوند ندارد.','warn') : ''}
       ${definitions({reason:record.reason,...attributes},records)}
       ${incoming.length ? `<section><h3>ارجاع‌های جاری به این نسخه</h3><div class="actions">${incoming.map(target => reference(target,records)).join('')}</div></section>` : ''}
       ${other.length ? `<details class="compare"><summary>مقایسه نسخه‌ها</summary><label>مقایسه با<select id="compare">${options(Object.fromEntries(other.map(row => [String(row.version),`نسخه ${num(row.version)} · ${date(row.at,true)}`])),String(other[0].version))}</select></label>
