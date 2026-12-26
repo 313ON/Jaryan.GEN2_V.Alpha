@@ -1,5 +1,9 @@
 import { brand, icon, esc, num, date, fields, pages, kinds, roles, statuses, reviews, code, version, badge, btn, tool, pointer, blank, options, hint, addRecord, reference, display, dialogHead } from './ui.js'
 
+import { studios } from './ui.js'
+import { brief } from '../src/domain/briefing.js'
+import { dashboardTools, workpage } from './workspace.js'
+
 const descriptions = {
   asset:'دارایی‌های فیزیکی، موقعیت و رابطه والد و فرزند',
   model:'مدل‌های معنایی و ویژگی‌های وابسته به نسخه مشخص دارایی',
@@ -31,8 +35,11 @@ export function shell({ session, workspace, page, health }, body) {
   return `<a class="skip" href="#main">پرش به محتوای اصلی</a><div class="shell">
     <button class="shade" data-action="menu" aria-label="بستن فهرست"></button>
     <aside id="sidebar"><div class="rail-brand">${brand}${tool('menu','بستن فهرست','x')}</div>
-      <nav aria-label="فهرست اصلی">${nav(['dashboard'])}${project ? '<small>فضای مهندسی</small>' : ''}
-        ${nav(Object.keys(kinds))}<small>مدیریت</small>${nav(['revisions','audit','management'])}
+      <nav aria-label="فهرست اصلی">${nav(['dashboard'])}
+        ${project ? `<small>طراحی و کارگاه</small>${nav(Object.keys(studios))}${nav(['assistant'])}
+        <details ${kinds[page] && !studios[page]?'open':''}><summary>دفتر مهندسی</summary>
+          ${nav(Object.keys(kinds).filter(key=>!studios[key]))}</details>` : ''}
+        <small>مدیریت</small>${nav(['revisions','audit','management'])}
       </nav>
       <div class="account"><button data-action="go" data-page="management">
         <span class="avatar">${esc(user.name.slice(0,1))}</span><span><b>${esc(user.name)}</b><small>${roles[project?.role] ?? 'حساب کاربری'}</small></span>
@@ -60,16 +67,13 @@ function activity(records) {
     ${tile(row.kind)}<span class="truncate"><b>${esc(row.title)}</b><small>${esc(row.actor)} · ${date(row.at)}</small></span>${version(row.version)}
   </button></li>`).join('')}</ol>` : blank('هنوز تغییری ثبت نشده است','نسخه‌های تازه اینجا نمایش داده می‌شوند.')
 }
-function stats(records) {
-  return `<div class="stats">${['asset','model','calculation','evidence'].map(kind =>
-    `<button data-action="go" data-page="${kind}">${tile(kind)}<span>${kinds[kind][1]}<b>${num(records.filter(row => row.kind === kind).length)}</b></span>${icon('arrow-up-left',17)}</button>`).join('')}</div>`
-}
-function dashboard(workspace) {
+function dashboard(workspace,demo) {
   const { project,records,members } = workspace
   const queue = records.filter(row => pending(row) || contexts[row.context])
   const counts = `${num(members.length)} عضو · ${num(records.length)} مورد مهندسی · ${num(records.reduce((sum,row) => sum + row.version,0))} نسخه`
   return `<div class="page-title"><div><h1>${esc(project.name)}</h1><p>${counts}</p></div>${canWrite(workspace) ? btn('new','ثبت مورد جدید','plus','primary') : ''}</div>
-    ${stats(records)}
+    ${dashboardTools(workspace)}
+    ${demo && !records.some(row=>row.code==='DEMO-DOME')?`<div class="inline demo-intro">${btn('scenario','افزودن نمونه یکپارچه','flask-conical','secondary')}<small>۱۰ رکورد ساختگی مرتبط شامل مدل، گمانه، اقلیم و برنامه به محیط آزمایشی افزوده می‌شود.</small></div>`:''}
     ${records.length ? `<div class="columns">
       ${panel('مسیر شواهد',graph(records),navigate('knowledge','کاوش دانش','network'),'graph-panel')}
       ${panel('آخرین تغییرات',activity(records.slice(0,5)),navigate('revisions','همه','arrow-left'))}
@@ -112,6 +116,7 @@ function summary(row, records) {
     case 'source': return `${data.purpose === 'knowledge-package' ? 'بسته دانش' : data.purpose === 'field-record' ? 'ثبت میدانی' : 'مرجع'} · ${data.locator ? `<bdi>${esc(data.locator)}</bdi>` : 'بدون نشانی'}`
     case 'evidence': return `${esc(data.source)} · ${data.confidence == null ? 'نامشخص' : num(data.confidence)+'٪'}<small>${data.sourceRef ? linked(data.sourceRef) : 'بدون پیوند به منبع'}</small>`
     case 'document': return linked(data.source)
+    default: return esc(brief(row)[0])
   }
 }
 export function recordTable(rows, records) {
@@ -155,7 +160,8 @@ function audit({workspace,health}) {
 }
 export function pageBody(state) {
   const { page,workspace } = state
-  if (page === 'dashboard') return dashboard(workspace)
+  if (page === 'dashboard') return dashboard(workspace,state.session.demo)
+  if (studios[page] || page==='assistant') return workpage(state)
   const action = kinds[page] && canWrite(workspace) ? addRecord(page) : ''
   return `<div class="page-title"><div><h1>${pages[page][0]}</h1><p>${descriptions[page]}</p></div>${action}</div>
     ${page === 'management' ? management(state) : page === 'audit' ? audit(state) : catalog(page,workspace)}`
@@ -244,7 +250,9 @@ export function details(history, record, workspace) {
       <div id="verified" role="status"></div>
       <div class="form-end">
         ${btn('verify',record.kind === 'calculation' ? 'بازاجرای محاسبه' : 'بررسی صحت','shield-check','secondary',pointer(record))}
-        ${record.kind === 'document' ? `<a class="primary" download href="/api/projects/${project.id}/records/${record.id}/export?version=${record.version}">${icon('download',17)}دریافت سند</a>` : ''}
+        ${['report','document'].includes(record.kind) ? `<a class="secondary" download href="/api/projects/${project.id}/records/${record.id}/export?version=${record.version}">${icon('download',17)}دریافت سند</a>` : ''}
+        ${record.kind==='report' ? btn('pdf','دریافت PDF','download','primary',pointer(record)) : ''}
+        ${current && studios[record.kind] ? btn('studio','باز کردن در فضای کار','panels-top-left','secondary',pointer(record)) : ''}
         ${current && canWrite(workspace) ? btn('revise','نسخه جدید','git-branch','secondary',pointer(record)) : ''}
         ${current && policy && pending(record) && project.role === 'admin' ? btn('review',policy.action,'check-check','primary',pointer(record)) : ''}
       </div>

@@ -1,6 +1,6 @@
 import { canonical, check, choice, digest, percent, pin, same, text } from './validation.mjs';
 
-const observedKinds = ['asset', 'model', 'calculation'];
+const observedKinds = ['asset', 'model', 'calculation', 'dome', 'site', 'borehole', 'weather', 'energy', 'activity'];
 
 export function evidence({ data, resolve, review, legacyEvidence = false }) {
   const target = resolve(data.target, observedKinds, 'target');
@@ -59,6 +59,7 @@ export function decision({ data, resolve, review }) {
   const run = resolve(data.calculation, ['calculation'], 'calculation');
   const model = resolve(run.data.model, ['model']);
   const asset = resolve(model.data.asset, ['asset']);
+  const study = data.study == null ? null : resolve(data.study, ['dome','site','borehole','energy','activity','weather'], 'study');
   check(same(target, model) || same(target, asset), 'WRONG_MODEL',
     'محاسبه به همین بازنگری از مدل یا دارایی مربوط نیست.');
   check([run, model, asset].some(record => same(proof.data.target, record)), 'UNRELATED_EVIDENCE',
@@ -72,6 +73,7 @@ export function decision({ data, resolve, review }) {
     status: review ?? 'proposed',
     data: {
       target: pin(target), evidence: pin(proof), calculation: pin(run),
+      ...(study ? { study: pin(study) } : {}),
       rationale: text(data.rationale, 'دلیل تصمیم', 8000, true),
     },
   };
@@ -106,13 +108,16 @@ export function knowledge({ id, data, resolve, byId, review, legacyKnowledge = f
   };
 }
 
-export function document({ data, resolve, title, code, version }) {
+export function document({ data, resolve, title, code, version, projectName, projectId, at, id, context }) {
   const source = resolve(data.source, [...observedKinds, 'evidence', 'decision', 'knowledge'], 'source');
-  const generator = 'jaryan-text@1';
+  const generator = projectName ? 'jaryan-text@2' : 'jaryan-text@1';
   const content = [
     'جریان | گزارش مهندسی',
     title,
     'کد سند: ' + code, 'بازنگری سند: ' + version, 'مولد: ' + generator,
+    ...(projectName ? ['پروژه: ' + projectName, 'شناسه پروژه: ' + projectId, 'شناسه سند: ' + id, 'زمان تولید: ' + at,
+      'وضعیت سند: تولید شده و بدون تصویب', 'وضعیت ارتباط مرجع: ' + context(source),
+      'ارجاع اجرا: ' + (source.data.execution?.id ?? source.data.fingerprint ?? 'به پیوندها مراجعه کنید')] : []),
     'این سند برگرفته از بازنگری مشخص زیر است و گواهی فنی محسوب نمی‌شود.',
     '',
     'عنوان منبع: ' + source.title,
@@ -123,5 +128,6 @@ export function document({ data, resolve, title, code, version }) {
     'ارجاع‌های نسخه‌دار:', canonical(source.links),
     'محتوای مهندسی:', canonical(source.data), '',
   ].join('\n');
-  return { status: 'generated', data: { source: pin(source), generator, content, contentHash: digest(content) } };
+  return { status: 'generated', data: { source: pin(source), generator, content, contentHash: digest(content),
+    ...(projectName ? { projectName } : {}) } };
 }

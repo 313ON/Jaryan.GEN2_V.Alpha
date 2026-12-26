@@ -1,4 +1,14 @@
+export const studios = {
+  dome:['گنبد','طراحی سه‌بعدی گنبد','orbit'],
+  site:['سایت','نقشه سایت','map-pin'],
+  borehole:['گمانه','گمانه و آزمایشگاه','layers'],
+  weather:['داده اقلیم','هوا و اقلیم','cloud-sun'],
+  energy:['تحلیل انرژی','انتقال حرارت','thermometer'],
+  activity:['فعالیت','برنامه و نفرساعت','calendar-range'],
+  report:['گزارش','اتاق بررسی و گزارش','presentation'],
+}
 export const kinds = {
+  ...studios,
   asset: ['دارایی', 'دارایی‌ها', 'boxes'],
   model: ['مدل', 'مدل‌های مهندسی', 'box'],
   calculation: ['محاسبه', 'محاسبات', 'calculator'],
@@ -10,6 +20,7 @@ export const kinds = {
 }
 export const pages = {
   dashboard: ['نمای کلی', 'layout-dashboard'],
+  assistant: ['دستیار پروژه','messages-square'],
   ...Object.fromEntries(Object.entries(kinds).map(([key, [, name, iconName]]) => [key, [name, iconName]])),
   revisions: ['تاریخچه نسخه‌ها', 'history'],
   audit: ['رویدادها و سلامت', 'activity'],
@@ -24,6 +35,11 @@ export const statuses = {
   trusted:'مورد اعتماد', generated:'تولیدشده',
 }
 export const fields = {
+  site:'سایت',dome:'گنبد',weather:'اقلیم',section:'بخش گزارش',method:'روش',execution:'هویت اجرا',study:'مطالعه مرتبط (اختیاری)',
+  area:'مساحت (m²)',shellArea:'سطح خالص (m²)',volume:'حجم مصالح (m³)',parameters:'پارامترها',material:'مصالح',
+  units:'یکاها',latitude:'عرض جغرافیایی',longitude:'طول جغرافیایی',sourceId:'شناسه منبع',notes:'یادداشت',sources:'مراجع',
+  base:'وضعیت پایه',insulated:'عایق پیشنهادی',series:'سری هواشناسی',summary:'خلاصه',predecessor:'پیش‌نیاز',
+  projectName:'پروژه',sections:'بخش‌ها',format:'قالب',approval:'تصویب',baseline:'مبنای مقایسه',
   title:'عنوان', category:'دسته‌بندی', location:'موقعیت', identityReference:'شناسه مرجع فیزیکی', parent:'دارایی والد', lifecycle:'چرخه عمر',
   asset:'دارایی', modelType:'نوع مدل', model:'مدل', properties:'ویژگی‌ها', geometry:'مرجع هندسه',
   radius:'شعاع بیرونی (m)', innerRadius:'شعاع درونی (m)', height:'ارتفاع (m)', uncertainty:'عدم‌قطعیت (%)',
@@ -75,7 +91,7 @@ export const icon = (name, size = 19) => `<svg class="icon" aria-hidden="true" w
 export const brand = `<div class="brand"><img src="/brand.svg" width="43" height="43" alt=""><span>جریان<small dir="ltr">JARYAN</small></span></div>`
 export const code = value => `<bdi class="code" dir="ltr">${esc(value)}</bdi>`
 export function badge(status) {
-  const tone = ['unknown','unverified','proposed','uncertain'].includes(status) ? 'warn'
+  const tone = ['unknown','unverified','proposed','uncertain','preliminary'].includes(status) ? 'warn'
     : ['failed','rejected','disputed'].includes(status) ? 'bad'
     : ['planned','retired','generated'].includes(status) ? 'neutral' : 'good'
   return `<span class="badge ${tone}">${esc(statuses[status] ?? status)}</span>`
@@ -103,6 +119,8 @@ export function reference(ref, records) {
 }
 export function display(key, value, records) {
   if (value == null || value === '') return '<span class="muted">نامشخص</span>'
+  if (key === 'attachment') return esc(value.name)
+  if (key === 'sections') return value.map(section => `<details><summary>${esc(section.header)}</summary><pre dir="auto">${esc(section.lines.join('\n'))}</pre></details>`).join('')
   if (value && typeof value === 'object' && Object.hasOwn(value,'value') && Object.hasOwn(value,'unit')) {
     return value.value == null ? `<span class="muted">نامشخص · ${code(value.unit)}</span>` : code(`${value.value} ${value.unit}`)
   }

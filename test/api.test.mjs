@@ -2,11 +2,14 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID, createHash } from 'node:crypto'
 import { once } from 'node:events'
-import { mkdtemp } from 'node:fs/promises'
+import { mkdtemp, mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { migrations, tables, root } from '../src/config.mjs'
 import { openStore, restoreStore } from '../src/infra/store.mjs'
 import { createApp } from '../src/http/server.mjs'
+import { unitOfWork } from '../src/infra/repository.mjs'
+import { inspect } from '../src/application/engineering.mjs'
+import { weatherAdapter } from '../src/infra/weather.mjs'
 
 const pin = ({ id, version }) => ({ id, version })
 const sha256 = text => createHash('sha256').update(text).digest('hex')
@@ -51,7 +54,7 @@ test('Loopback API: authorization, engineering lineage, replay and recovery', as
   let server, local
   async function start(name) {
     local = await openStore(options(name))
-    server = await createApp({ local, demo })
+    server = await createApp({ local, demo, weather:weatherAdapter({enabled:false}) })
     server.listen(0, '127.0.0.1')
     await once(server, 'listening')
   }
@@ -226,6 +229,8 @@ test('Loopback API: authorization, engineering lineage, replay and recovery', as
     assert.equal(initial.status, 200)
     assert.match(initial.headers.get('content-disposition'), /attachment/)
     assert.equal(sha256(initial.body), document.data.contentHash)
+    assert.equal(document.data.generator,'jaryan-text@2')
+    assert.ok(initial.body.includes(document.id) && initial.body.includes(document.projectId) && initial.body.includes(document.at))
     assert.ok(initial.body.includes(approved.hash))
     const update = await admin.expect(path(model), revision(model, { ...modelData, geometry: 'A/2' }))
     const newDoc = await admin.expect(path(document), revision(document, { source: pin(update) }))
@@ -264,6 +269,29 @@ test('Loopback API: authorization, engineering lineage, replay and recovery', as
     assert.equal(estimate.data.courseCount, 21)
     assert.ok(estimate.data.bagLength > 0)
     assert.equal((await sandbox.expect(demoProject + '/records/' + estimate.id + '/verify?version=1')).valid, true)
+    await admin.expect(project+'/scenario',{},403)
+    const example=await sandbox.expect(demoProject+'/scenario',{})
+    const combined=await sandbox.expect(demoProject)
+    const report=combined.records.find(row=>row.code==='DEMO-REPORT')
+    assert.equal(combined.records.find(row=>row.id===example.id).kind,'dome')
+    assert.equal(report.data.sources.length,9)
+    assert.equal((await sandbox.expect(demoProject+'/records/'+report.id+'/verify?version=1')).valid,true)
+    assert.equal(await sandbox.expect(demoProject+'/records/'+report.id+'/export?version=1'),report.data.content)
+    await sandbox.expect(demoProject+'/scenario',{},409)
+    await admin.expect(demoProject+'/records/'+report.id+'/pdf?version=1',undefined,404)
+    assert.equal((await sandbox.expect(demoProject)).records.length,seeded.records.length+10)
+    const site=combined.records.find(row=>row.kind==='site')
+    await sandbox.expect(demoProject+'/weather',{...pin(site),type:'forecast'},503)
+    const snapshot=join(base,'engineering.jaryan')
+    await demo.backup(snapshot)
+    await mkdir(join(base,'recovery'))
+    const recoveredOptions=options(join('recovery','demo'))
+    await restoreStore({...recoveredOptions,source:snapshot})
+    const recovered=await openStore(recoveredOptions)
+    try {
+      const replayed=await unitOfWork(recovered).read(repo=>inspect(repo,info.user,report.projectId,report.id,'1',true))
+      assert.equal(replayed.content,report.data.content)
+    } finally { await recovered.close() }
     await sandbox.expect(project, undefined, 404)
     await admin.expect(demoProject, undefined, 404)
     await sandbox.expect('/api/profile', { name: 'Sandbox' }, 403)

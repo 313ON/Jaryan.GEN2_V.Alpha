@@ -11,6 +11,9 @@ export async function assets() {
     if (Object.hasOwn(types,extname(name))) await add('/'+name,join(directory,name))
   }
   files.set('/',files.get('/index.html'))
+  for (const name of ['geometry','spatial','schedule','thermal','briefing','impact']) {
+    await add('/src/domain/'+name+'.js',join(source,'src/domain',name+'.js'))
+  }
   for (const alphabet of ['arabic','latin']) {
     await add('/fonts/'+alphabet+'.woff2',join(source,'node_modules/@fontsource-variable/vazirmatn/files/vazirmatn-'+alphabet+'-wght-normal.woff2'))
   }

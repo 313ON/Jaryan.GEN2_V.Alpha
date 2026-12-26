@@ -1,0 +1,65 @@
+nav details{padding:0;margin:12px 0 0;border-block:1px solid #ffffff20}
+nav details summary{padding:10px 14px;color:#d7eae5;font-size:14px;font-weight:600}
+nav details[open]{padding-bottom:8px}
+nav button{min-height:37px;padding-block:6px}
+.entry-strip,.role-tabs,.work-links button,.studio-picker,.studio-history,.meeting-head,.meeting-options .inline,.meeting-section .inline{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+.role-tabs{border-bottom:var(--line);gap:6px;padding:0 14px;background:#f9fbfa}
+.role-tabs button{padding:12px 14px;border-bottom:3px solid transparent;color:var(--muted);font-weight:600}
+.role-tabs button[aria-pressed=true]{border-bottom-color:var(--sea);color:var(--sea)}
+.work-links{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+.work-links button{justify-content:flex-start;text-align:right;flex-wrap:nowrap;padding:24px 16px;background:white;font-weight:650;color:var(--dark);border-inline-start:var(--line);border-radius:0}
+.work-links button:hover{background:var(--mint)}
+.work-links button .icon:first-child{color:var(--sea)}
+.work-links button .icon:last-child{margin-inline-start:auto;color:var(--muted)}
+.demo-intro{border-inline-start:3px solid #d29353;background:#fffbf3;padding:10px 15px}
+.studio-picker select{max-width:min(320px,78vw);flex:1;min-width:170px}
+.studio-history{padding-bottom:12px;border-bottom:var(--line)}
+.studio,.studio #studio-body,.climate-form,.meeting-options{display:grid;gap:16px;grid-template-columns:minmax(0,1fr);min-width:0}
+.studio #studio-body:empty{display:none}
+.save-strip,.study-fields{display:grid;align-items:end;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr))}
+.save-strip{grid-template-columns:1fr minmax(115px,.6fr) 1.3fr auto}
+.save-strip,.climate-form,.meeting-options{padding:20px}
+.save-strip .form-error{grid-column:1/-1}
+.climate-rows,.weather-plot{padding:16px 22px}
+.climate-form [data-station]{display:grid;gap:12px}
+.weather-plot svg{display:block;max-height:200px;width:100%}
+.weather-plot .inline{flex-wrap:wrap}
+.climate-rows .scroller{max-height:340px}
+.meeting-select{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:6px;margin-top:12px}
+.meeting-select label{display:flex;align-items:center;gap:10px;padding:8px;overflow-wrap:anywhere;cursor:pointer}
+.meeting-select label:hover{background:var(--bg)}
+.meeting-select input{min-height:0;width:17px;height:17px;accent-color:var(--sea);flex:none}
+.meeting-head{background:var(--dark);color:white;padding:22px 30px;justify-content:space-between}
+.meeting-head small,.meeting-head .code{color:#bae2d9}
+.meeting-head [data-leave]{color:var(--dark)}
+.impact-readout{padding:15px 20px;border-right:3px solid var(--clay);background:#fffbf2}
+.impact-readout p{margin-block:5px}
+.meeting-head h2{font-size:24px;margin:4px 0}
+.meeting-section,.meeting-overview,[data-minutes]{padding:22px clamp(14px,3vw,38px);border-bottom:var(--line);line-height:2}
+.meeting-section p{white-space:pre-line;text-align:start}
+.meeting-section .inline:first-child{margin-bottom:10px}
+.meeting-section svg:not(.icon){max-height:340px;max-width:100%}
+.meeting-overview{background:#f4f9f7}
+.meeting-overview>div{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+[data-minutes]{white-space:pre-wrap}
+[data-minutes]:empty,.meeting:not(.presenting) [data-leave]{display:none}
+.meeting.presenting{position:fixed;inset:0;z-index:10;border-radius:0;overflow:auto;font-size:18px}
+body:has(.meeting.presenting){overflow:hidden}
+.meeting.presenting .meeting-head{position:sticky;top:0;z-index:2}
+.meeting.presenting .meeting-section{max-width:1220px;margin:auto;padding-block:34px}
+.meeting.presenting h3{font-size:22px}
+@media(max-width:1100px){
+  .save-strip{grid-template-columns:1fr 1fr}
+  .work-links{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:600px){
+  .entry-strip{gap:6px}
+  .role-tabs{padding:0;display:grid;grid-template-columns:1fr 1fr;gap:0}
+  .role-tabs button,.work-links button{font-size:12px;padding:12px 7px;gap:6px}
+  .work-links button .icon:last-child{display:none}
+  .save-strip{grid-template-columns:1fr}
+  .save-strip,.meeting-options,.climate-form{padding:13px}
+  .studio-picker{width:100%}
+  .meeting-head{padding:14px}
+  .meeting.presenting .meeting-head{position:static}
+}

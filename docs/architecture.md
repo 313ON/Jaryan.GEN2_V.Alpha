@@ -3,6 +3,12 @@
 ## 1. One application, one transaction boundary
 Node 22 ES modules and a same-origin Persian browser client keep the desktop installation small. src/domain owns deterministic rules and accepts explicit IDs, actor identity, earlier records and the proposed data; no clock, database, session or random generator. src/application owns authorization, the current actor, UUIDs, timestamps, audit and orchestration. Its injected unit of work supplies read/write callbacks and repository operations. src/infra implements SQL and storage. src/http maps requests, status and static assets; src/start.mjs composes them. Separate services would add failure modes to the atomic record + edge + audit write. Prisma would add generation and an additional data representation without changing the small repository contract.
 
+## Engineering workspaces in 0.2.0
+
+The browser remounts discipline editors against the authenticated project snapshot. It can evaluate preview geometry, thermal scenarios and crew estimates locally. A save passes only editable values and pinned references to the application. The domain reconstructs all authority fields. The only shared browser-domain modules are an explicit allowlist in src/http/assets.mjs. Desktop layout, small-screen navigation and the report room use the same UI translations and session.
+
+Migration 003 extends the existing artifact discriminator. No extra tables, operation logs, revision counters or graph stores are introduced. Reports snapshot source summaries, project identity, time and review state at generation; PDF is derived from the verified revision after leaving the read transaction. See ADR 0005 for execution identity and ADR 0006 for optional services.
+
 ## 2. A single artifact registry and revision graph
 Organizations own projects. Membership pairs are constrained by organization and project. One project code identifies one artifact; UUIDs are opaque and permanent. Asset identity is independent from the models, geometry, calculations and documents referencing it. Changing geometry cannot change semantic properties. Creating a duplicate project code fails. An optional physical registry reference is unique within a project when supplied; missing or different references do not prove that two records describe different physical objects, so matching those still requires a human.
 

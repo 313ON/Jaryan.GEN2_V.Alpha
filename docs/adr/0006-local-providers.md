@@ -1,0 +1,7 @@
+# 0006 · Explicit local and external providers
+
+Accepted for 0.2.0. Start offline. Survey geometry uses a bounded WGS84-to-local horizontal grid, GeoJSON and user-supplied elevations. No remote map tiles or elevation lookup. Each optional weather fetch requires both deployment configuration and a deliberate engineer action. Only coordinates, variables and time options reach the fixed provider. The HTTP adapter validates units, temporal order and grid coverage. Do not treat a model result as a station observation. A cached response is linked to project, site revision and mode; the write service compares the exact snapshot. Replay does not need the provider or cache.
+
+Source observations require a project source. The demonstration series is immutable, visibly synthetic and compared with the built-in fixture. Energy stores the selected UTC sample and checks outside temperature against the pinned revision. Sample summaries cover the given hours only.
+
+The assistant reads project-authorized snapshots, history and verification responses. It performs local search, checks and draft assembly. No LLM credentials or network submission are needed. Report export first replays the requested exact revision in the authenticated read transaction. The local PDF adapter executes outside that transaction with bounded runtime, buffer and concurrency. Its external runtime is optional; missing components return a clear error and verified text remains available.

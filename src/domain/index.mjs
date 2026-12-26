@@ -1,10 +1,17 @@
 import { asset, model } from './models.mjs';
 import { calculate } from './calculation.mjs';
 import { decision, document, evidence, knowledge, source } from './provenance.mjs';
-import { canonical, check, fields, resolver, same, text } from './validation.mjs';
+import { canonical, check, digest, fields, resolver, same, text } from './validation.mjs';
+import { domeType } from './dome.mjs';
+import { siteType, boreholeType } from './site.mjs';
+import { energyType, weatherType } from './climate.mjs';
+import { activityType } from './planning.mjs';
+import { reportType } from './report.mjs';
 export { canonical, digest } from './validation.mjs';
 
+const studies = { dome:domeType, site:siteType, borehole:boreholeType, weather:weatherType, energy:energyType, activity:activityType };
 const types = {
+  ...studies, report:reportType,
   asset: { build: asset, keys: ['category', 'location', 'identityReference', 'parent', 'lifecycle'] },
   model: { build: model, keys: ['asset', 'modelType', 'properties', 'geometry'] },
   calculation: {
@@ -17,7 +24,7 @@ const types = {
   },
   source: { build: source, keys: ['origin', 'purpose', 'locator', 'content', 'expectedHash'] },
   decision: {
-    build: decision, keys: ['target', 'evidence', 'calculation', 'rationale'],
+    build: decision, keys: ['target', 'evidence', 'calculation', 'rationale', 'study'],
     from: 'proposed', reviews: ['approved', 'rejected'],
   },
   knowledge: {
@@ -67,7 +74,7 @@ export function contextOf(record, heads) {
 
 export function derive({
   kind, data, records, previous = null, review = null, actorId, id, version, title, code,
-  legacyEvidence = false, legacyKnowledge = false,
+  legacyEvidence = false, legacyKnowledge = false, at, projectId, projectName,
 }) {
   check(typeof kind === 'string' && Object.hasOwn(types, kind), 'UNKNOWN_KIND', 'نوع رکورد معتبر نیست.');
   check(typeof code === 'string' && /^[A-Z][A-Z0-9._-]{1,39}$/.test(code), 'INVALID_CODE',
@@ -95,7 +102,16 @@ export function derive({
   const head = refs.byId.get(id);
   check(!head || (previous && same(head, previous) && head.hash === previous.hash),
     'IDENTITY_CONFLICT', 'شناسه قبلاً ثبت شده یا بازنگری مبنا دیگر جاری نیست.', 409);
-  const result = type.build({ id, version, title: label, code, data, previous, review, legacyEvidence, legacyKnowledge, ...refs });
+  const result = type.build({ id, version, title: label, code, data, previous, review, legacyEvidence, legacyKnowledge,
+    at, projectId, projectName, context: record => contextOf(record, records), ...refs });
+  if (Object.hasOwn(studies, kind)) {
+    const method = text(result.data.method, 'روش محاسبه');
+    const inputs = editableData({kind, data:result.data});
+    const sources = refs.links.map(link => ({...link, hash:refs.byId.get(link.id).hash ?? null}));
+    const inputId = digest(canonical({method, inputs, sources}));
+    const outputId = digest(canonical(result.data));
+    result.data.execution = { inputId, outputId, id:digest(canonical({id, version, actorId, inputId, outputId})), certified:false };
+  }
   if (review !== null) {
     check(canonical(result.data) === canonical(previous.data) && canonical(refs.links) === canonical(previous.links),
       'PROVENANCE_MISMATCH', 'محتوا یا ارجاع‌های بازنگری پیشین معتبر نیست.');
@@ -117,6 +133,7 @@ export function replay(record, records, previous = null) {
     const review = types[kind].reviews?.includes(status) ? status : null;
     const result = derive({
       kind, id, version, title, code, actorId, data: editableData(record), records, previous, review,
+      at:record.at, projectId:record.projectId, projectName:data.projectName,
       legacyEvidence: kind === 'evidence' && !Object.hasOwn(data, 'provenanceVersion'),
       legacyKnowledge: kind === 'knowledge' && !Object.hasOwn(data, 'knowledgeVersion'),
     });

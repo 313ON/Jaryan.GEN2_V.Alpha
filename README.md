@@ -1,4 +1,14 @@
-# جریان | Jaryan.Gen2 0.1.0
+# جریان | Jaryan SuperAdobe Platform 0.2.0
+
+نسخهٔ محلی با حفظ دفتر مهندسی نسل دوم. از نمای کلی، مسیر معماری، عمران، انرژی یا کنترل پروژه را انتخاب کنید. نقش دسترسی همچنان در پروژه تعیین می‌شود؛ تغییر مسیر، مجوز کاربر را عوض نمی‌کند. دفتر مهندسی در فهرست اصلی باز می‌شود. برای جست‌وجو از Ctrl+K استفاده کنید.
+
+در پروژهٔ آزمایشی، اگر هنوز سناریو ساخته نشده، «افزودن نمونه یکپارچه» را یک‌بار اجرا کنید. این کار ده رکورد ساختگی ایجاد می‌کند. در «طراحی سه‌بعدی گنبد» مدل DEMO-DOME را انتخاب کنید. قطر را از ۷ به ۸ متر تغییر دهید. هندسه و متره بلافاصله و اثر تغییر بر تحلیل حرارت و برنامه پیش از ذخیره نمایش داده می‌شود. ثبت نسخه دلیل می‌خواهد؛ هیچ تحلیل یا گزارشی خودکار جایگزین نمی‌شود.
+
+در پروژهٔ واقعی ابتدا دارایی را ثبت کنید. برای مصالح و آزمایش‌ها منبع بسازید. بعد از «نقشه سایت» گمانه‌ها را اضافه کنید. هوا و اقلیم از مشاهدات محلی، نمونهٔ دارای برچسب یا ارائه‌دهندهٔ اختیاری استفاده می‌کند. در «اتاق بررسی و گزارش» منابع را انتخاب کنید، صورت‌جلسه را ثبت کنید و فایل PDF یا متن را از همان نسخه بگیرید. برای مقایسه یا تأیید بازسازی از «تاریخچه و مقایسه» استفاده کنید.
+
+راهنما: [گنبد](docs/dome.md) · [سایت و خاک](docs/site.md) · [اقلیم و انرژی](docs/climate.md) · [کارگاه](docs/planning.md) · [دستیار](docs/assistant.md) · [خروجی PDF](docs/pdf.md) · [وضعیت قابلیت‌ها](docs/acceptance-0.2.md)
+
+Upgrade from 0.1.0: stop the original process and take **both** backups as described below. Startup applies migration 003 to widen the artifact kind check. Checkpoint format, table list, old records, and previous migrations remain unchanged. Do not open a post-upgrade checkpoint with 0.1.0. For rollback use its preserved ZIP and the matching pre-upgrade backup in a new location. No new npm packages are needed. PDF export uses the optional installed local renderer. Remote weather is off by default.
 
 Local evaluation release for one trusted Windows workstation. Source directory: `E:\Jaryan\Jaryan SuperAdobe Platform\Jaryan.Gen2`. The sibling directories hold mutable data. Local evaluation does not establish capacity, code compliance, or suitability for construction.
 

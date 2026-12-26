@@ -120,7 +120,7 @@ function payloadFields(kind, records, data) {
         ${input('expectedHash','هش تطبیقی SHA-256 (اختیاری)',data.expectedHash ?? '','dir="ltr" pattern="[a-fA-F0-9]{64}"',true)}
         ${hint('شناسه، کد و نسخهٔ منبع هویت پایدار آن هستند. ثبت منبع و بررسی هش، درستی محتوا را تأیید نمی‌کند.')}`
     case 'evidence':
-      return `${ref('target',['asset','model','calculation'])}${input('source','عنوان یا توضیح منبع',data.source,'dir="auto"')}${select('classification',fields.classification,categories,data.classification)}
+      return `${ref('target',['asset','model','calculation','dome','site','borehole','weather','energy','activity'])}${input('source','عنوان یا توضیح منبع',data.source,'dir="auto"')}${select('classification',fields.classification,categories,data.classification)}
         ${ref('sourceRef',['source'],false)}
         <small class="wide">برای اعتبارسنجی شاهد باید نسخه مشخصی از منبع را انتخاب کنید. اگر منبع هنوز ثبت نشده، ابتدا آن را در بخش «منابع» بسازید.</small>
         ${area('content','متن شاهد، عیناً از منبع',data.content,'dir="auto"')}${measure('confidence',true)}
@@ -128,6 +128,8 @@ function payloadFields(kind, records, data) {
         ${hint('هش متن ورودی هنگام ثبت محاسبه می‌شود. اعتبارسنجی منبع، مرحله‌ای جداگانه است.')}`
     case 'decision':
       return `${ref('target',['asset','model'])}${ref('calculation',['calculation'])}${ref('evidence',['evidence'])}
+        ${ref('study',['dome','site','borehole','energy','weather','activity'],false)}
+        ${hint('مطالعه مرتبط برای ردیابی اثر تغییر است. تصویب تصمیم به معنی تأیید فنی مطالعه نیست.')}
         ${area('rationale',fields.rationale,data.rationale)}${hint('موضوع، شاهد و محاسبه باید به یک زنجیره مهندسی و نسخه‌های سازگار تعلق داشته باشند.')}`
     case 'knowledge':
       return `${select('origin',fields.origin,origins,data.origin ?? 'external')}${string('source')}
@@ -137,7 +139,7 @@ function payloadFields(kind, records, data) {
         ${ref('evidence',['evidence'],false)}${ref('conflict',['knowledge'],false)}
         ${hint('گزاره جدید تا بررسی شواهد و رفع تعارض‌ها نامشخص می‌ماند. برای ورود از بیرون، منشأ خارجی را انتخاب کنید.')}`
     case 'document':
-      return `${ref('source',Object.keys(kinds).filter(key => !['document','source'].includes(key)))}${hint('متن سند از نسخه انتخابی تولید می‌شود. برای استفاده از تغییرات بعدی منبع، نسخه تازه‌ای از سند بسازید.')}`
+      return `${ref('source',Object.keys(kinds).filter(key => !['document','source','report'].includes(key)))}${hint('متن سند از نسخه انتخابی تولید می‌شود. برای استفاده از تغییرات بعدی منبع، نسخه تازه‌ای از سند بسازید.')}`
   }
 }
 export function editor(kind, records, previous) {
@@ -155,7 +157,7 @@ export function editor(kind, records, previous) {
 }
 export function recordBody({kind,version:current}, values) {
   const { title, code:identifier, reason, ...data } = values
-  for (const key of ['parent','asset','model','target','calculation','evidence','conflict','sourceRef','packageRef',...(kind === 'document' ? ['source'] : [])]) {
+  for (const key of ['parent','asset','model','target','calculation','evidence','conflict','sourceRef','packageRef','study',...(kind === 'document' ? ['source'] : [])]) {
     if (Object.hasOwn(data,key)) data[key] = decodeRef(data[key])
   }
   for (const key of ['radius','innerRadius','height','thickness','courseHeight','uncertainty','confidence']) {

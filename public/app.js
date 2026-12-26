@@ -1,6 +1,8 @@
 import { loading, pages, kinds, btn, blank, dialogHead, hint, formulaPreview } from './ui.js'
 import { auth, editor, recordBody, reviewForm, adminForm, propertyRow, propertyValue, readProperties } from './forms.js'
 import { shell, pageBody, details, comparison, graph, recordTable, filterBar } from './views.js'
+import { studios } from './ui.js'
+import { mountPage, confirmImpact, readStudio, downloadReport } from './workspace.js'
 
 const app = document.querySelector('#app')
 const modal = document.querySelector('#modal')
@@ -10,6 +12,7 @@ let serial = 0
 let popupSerial = 0
 let timer
 let saving = false
+let unmount
 
 function announce(message) {
   notice.textContent = message
@@ -40,10 +43,15 @@ async function request(path, body) {
 const projectPath = () => `/api/projects/${state.workspace.project.id}`
 const recordPath = id => `${projectPath()}/records/${id}`
 function render() {
+  unmount?.()
   document.title = `${pages[state.page][0]} | جریان`
   app.innerHTML = shell(state,pageBody(state))
+  unmount = mountPage(app,state,request,render,announce)
 }
 async function load(projectId = state.workspace?.project.id, page = state.page) {
+  unmount?.()
+  unmount = null
+  if (projectId!==state.workspace?.project.id) state.focusId=undefined
   const tick = ++serial
   app.innerHTML = `<div class="splash">${loading}</div>`
   try {
@@ -115,9 +123,22 @@ async function activate(button) {
     case 'login': case 'register': app.innerHTML = auth(action === 'register'); break
     case 'logout': await request('/api/logout',{}); await load(null,'dashboard'); break
     case 'refresh': await load(); break
+    case 'scenario': {
+      button.disabled=true
+      try {
+        const result=await request(projectPath()+'/scenario',{})
+        state.focusId=result.id
+        await load(undefined,'dome')
+      } finally { button.disabled=false }
+      break
+    }
     case 'menu': app.querySelector('.shell').classList.toggle('menu-open'); break
+    case 'pdf': await downloadReport(recordPath(id),state.selected); break
+    case 'studio':
     case 'go':
-      state.page = page
+      modal.close()
+      state.page = page ?? state.workspace.records.find(row=>row.id===id).kind
+      state.focusId = id
       render()
       document.querySelector('#main').focus({preventScroll:true})
       window.scrollTo(0,0)
@@ -127,7 +148,14 @@ async function activate(button) {
     case 'new':
       popup(`${dialogHead('ثبت مورد جدید')}<div class="picker">${Object.keys(kinds).map(key => btn('create',kinds[key][0],kinds[key][2],'secondary',`data-kind="${key}"`)).join('')}</div>`)
       break
-    case 'create': popup(editor(kind,state.workspace.records)); break
+    case 'create':
+      if (studios[kind]) {
+        modal.close()
+        state.page=kind
+        state.focusId=''
+        render()
+      } else popup(editor(kind,state.workspace.records))
+      break
     case 'add-property':
       modal.querySelector('#properties').insertAdjacentHTML('beforeend',propertyRow())
       modal.querySelector('.property:last-child input').focus()
@@ -135,7 +163,14 @@ async function activate(button) {
     case 'remove-property': button.closest('.property').remove(); break
     case 'show': await show(id,version); break
     case 'version': showVersion(version); break
-    case 'revise': popup(editor(state.selected.kind,state.workspace.records,state.selected)); break
+    case 'revise':
+      if (studios[state.selected.kind]) {
+        state.focusId=state.selected.id
+        state.page=state.selected.kind
+        modal.close()
+        render()
+      } else popup(editor(state.selected.kind,state.workspace.records,state.selected))
+      break
     case 'review': popup(reviewForm(state.selected)); break
     case 'admin': popup(adminForm(task,state.session,state.workspace,id)); break
     case 'verify': {
@@ -174,10 +209,19 @@ async function submit(form) {
     return
   }
   if (action === 'admin') return saveAdmin(form.dataset,data)
+  if (action === 'studio') {
+    const payload=readStudio(state,form)
+    if (!confirmImpact(state.workspace.records,id,payload)) return
+    const result=await request(id?recordPath(id):projectPath()+'/records',payload)
+    state.focusId=result.id
+    await load()
+    announce('نسخه جدید ثبت شد و وضعیت وابستگی‌ها به‌روز شد.')
+    return
+  }
   if (form.dataset.kind === 'model') data.properties = readProperties(form)
-  const record = action === 'record'
-    ? await request(id ? recordPath(id) : `${projectPath()}/records`,recordBody(form.dataset,data))
-    : await request(`${recordPath(id)}/review`,{ ...data,version:Number(version) })
+  const payload=action==='record'?recordBody(form.dataset,data):{...data,version:Number(version)}
+  if (!confirmImpact(state.workspace.records,id,payload)) return
+  const record=await request(action==='record'?(id?recordPath(id):projectPath()+'/records'):recordPath(id)+'/review',payload)
   modal.close()
   const pid = state.workspace.project.id
   await load()
@@ -193,6 +237,7 @@ document.addEventListener('submit',async event => {
   event.preventDefault()
   if (saving) return
   const form = event.target
+  if (!form.dataset.form || !form.querySelector('[type="submit"]')) return
   const errorBox = form.querySelector('.form-error')
   const button = form.querySelector('[type="submit"]')
   const previous = button.innerHTML

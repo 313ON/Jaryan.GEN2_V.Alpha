@@ -16,7 +16,14 @@ Use `http://127.0.0.1:4317`. POST JSON objects with matching Origin and Content-
 | GET or POST /api/projects/:pid/records/:id | history newest first; POST full editable data, title, reason, expected version |
 | POST …/:id/review | expected version, status, reason |
 | GET …/:id/verify?version=N | valid, hash, details; replays through N |
-| GET …/:id/export?version=N | verified document only, UTF-8 text attachment |
+| GET …/:id/export?version=N | verified document or report, UTF-8 text attachment |
+| GET …/:id/pdf?version=N | verified report, Persian PDF; 503 if the optional renderer is unavailable |
+| POST /api/projects/:pid/scenario | Empty object, demo administrator only. One transaction; conflicts return 409. |
+| POST /api/projects/:pid/weather | Engineer or admin. Exact site id, version and type: current, forecast or historical. Returns an unsaved model series. |
+
+The new record kinds are dome, site, borehole, weather, energy, activity and report. Editable fields are the keys declared by the matching type in src/domain. See src/application/scenario.mjs for an executable example of each request. The existing record/history endpoints apply. Responses for studies include data.method and data.execution, containing the normalized input and output digests, execution identifier and certified:false. Project GET includes weatherConnected. Observations require a source and timestamps in UTC. Uploaded lab reports share the 256 KiB JSON limit; a single attachment is limited to 120 KiB before encoding.
+
+On edits/reviews pass impact as an ordered array of {id,version} for all direct and transitive downstream heads found by following exact incoming version pins, sorted by ascending UUID (src/domain/impact.js). The server recomputes this under the project lock; mismatch returns 409 impact_changed. For compatibility, callers may omit it only when no new study or report is affected. A decision may include an optional study pin for change tracking. Document generation uses jaryan-text@2 for new project writes; old text versions replay with @1.
 
 References are objects with id and version. Codes start with an uppercase Latin letter and use 2–40 uppercase letters, digits, periods, underscores or hyphens. New links require current heads. Never submit calculated or authority fields in data.
 

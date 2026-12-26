@@ -6,6 +6,7 @@ import {api} from '../application/service.mjs'
 import {fail,forbidden,missing} from '../application/common.mjs'
 import {version} from '../config.mjs'
 import {assets} from './assets.mjs'
+import {weatherAdapter} from '../infra/weather.mjs'
 
 function send(response,status,result) {
   response.writeHead(status,{'Content-Type':'application/json; charset=utf-8'})
@@ -31,9 +32,9 @@ async function payload(request) {
   } catch { fail(400,'json','بدنهٔ درخواست معتبر نیست.') }
 }
 
-export async function createApp({local,demo,log=()=>{}}) {
+export async function createApp({local,demo,log=()=>{},weather=weatherAdapter()}) {
   const files=await assets()
-  const route=api({local:assertPersistencePort(unitOfWork(local)),demo:assertPersistencePort(unitOfWork(demo))})
+  const route=api({local:assertPersistencePort(unitOfWork(local)),demo:assertPersistencePort(unitOfWork(demo)),weather})
   let attempts=[]
   return createServer({requestTimeout:20000,headersTimeout:10000},async (request,response)=>{
     const requestId=randomUUID()
@@ -81,6 +82,13 @@ export async function createApp({local,demo,log=()=>{}}) {
       if (output.file) {
         response.writeHead(200,{'Content-Type':'text/plain; charset=utf-8','Content-Disposition':'attachment; filename="'+output.file.filename+'"'})
         return response.end(output.file.content)
+      }
+      if (output.pdf) {
+        const {renderPdf}=await import('../infra/pdf.mjs')
+        const pdf=await renderPdf(output.pdf)
+        const name=output.pdf.code+'-v'+output.pdf.version+'.pdf'
+        response.writeHead(200,{'Content-Type':'application/pdf','Content-Disposition':'attachment; filename="'+name+'"'})
+        return response.end(pdf)
       }
       send(response,200,output.result)
     } catch (error) {
