@@ -1,0 +1,23 @@
+{
+  "name": "jaryan-gen2",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.16.0"
+  },
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "start": "node src/start.mjs",
+    "stop": "node scripts/stop.mjs",
+    "test": "node --test --test-concurrency=1",
+    "build": "node scripts/build.mjs",
+    "backup": "node scripts/backup.mjs",
+    "restore": "node scripts/restore.mjs"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "0.6.4",
+    "@fontsource-variable/vazirmatn": "5.3.1",
+    "lucide-static": "1.96.0"
+  }
+}

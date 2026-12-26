@@ -1,0 +1,109 @@
+export const kinds = {
+  asset: ['دارایی', 'دارایی‌ها', 'boxes'],
+  model: ['مدل', 'مدل‌های مهندسی', 'box'],
+  calculation: ['محاسبه', 'محاسبات', 'calculator'],
+  evidence: ['شاهد', 'شواهد', 'file-search'],
+  decision: ['تصمیم', 'تصمیم‌ها', 'gavel'],
+  document: ['سند', 'اسناد', 'files'],
+  knowledge: ['بسته دانش', 'دانش', 'network']
+}
+export const pages = {
+  dashboard: ['نمای کلی', 'layout-dashboard'],
+  ...Object.fromEntries(Object.entries(kinds).map(([key, [, name, iconName]]) => [key, [name, iconName]])),
+  revisions: ['تاریخچه نسخه‌ها', 'history'],
+  audit: ['رویدادها و سلامت', 'activity'],
+  management: ['اعضا و سازمان‌ها', 'users'],
+}
+export const roles = { owner:'مالک', member:'عضو', admin:'مدیر', engineer:'مهندس', viewer:'مشاهده‌گر' }
+export const statuses = {
+  planned:'برنامه‌ریزی‌شده', active:'فعال', retired:'از رده خارج', valid:'معتبر',
+  computed:'محاسبه‌شده', uncertain:'دارای عدم‌قطعیت', failed:'ناموفق',
+  unknown:'نامشخص', validated:'اعتبارسنجی‌شده', disputed:'مورد اختلاف',
+  proposed:'پیشنهادی', approved:'تصویب‌شده', rejected:'ردشده',
+  trusted:'مورد اعتماد', generated:'تولیدشده',
+}
+export const fields = {
+  title:'عنوان', category:'دسته‌بندی', location:'موقعیت', parent:'دارایی والد', lifecycle:'چرخه عمر',
+  asset:'دارایی', modelType:'نوع مدل', model:'مدل', properties:'ویژگی‌ها', geometry:'مرجع هندسه',
+  radius:'شعاع بیرونی (m)', innerRadius:'شعاع درونی (m)', height:'ارتفاع (m)', uncertainty:'عدم‌قطعیت (%)',
+  thickness:'ضخامت افقی (m)', courseHeight:'ارتفاع هر رج (m)', courseCount:'تعداد رج‌ها',
+  bagLength:'طول کل کیسه روی خط میانی (m)', courses:'اندازه‌های هر رج', assumptions:'فرض‌های برآورد',
+  definition:'تعریف محاسبه', value:'حجم', unit:'یکا', formula:'فرمول', fingerprint:'اثر انگشت محاسبه',
+  inputId:'شناسه ورودی', outputId:'شناسه خروجی', error:'خطا',
+  target:'موضوع', source:'منبع', classification:'طبقه‌بندی', content:'محتوا', confidence:'اطمینان (%)',
+  contentHash:'هش محتوا', expectedHash:'هش مورد انتظار', evidence:'شاهد', calculation:'محاسبه',
+  rationale:'استدلال', claim:'گزاره', origin:'منشأ', conflict:'تعارض با', generator:'نسخه مولد',
+  status:'وضعیت', actor:'ثبت‌کننده', at:'زمان ثبت', reason:'دلیل تغییر', authority:'مرجع تصمیم',
+  id:'شناسه پایدار', hash:'هش نسخه', previousHash:'هش نسخه قبل',
+  ownerId:'شناسه مالک', actorId:'شناسه ثبت‌کننده', certified:'تأییدیه فنی',
+}
+export const categories = { field:'میدانی', reference:'مرجع', test:'آزمایش' }
+export const definitions = {
+  'cylinder-volume@1':'حجم استوانه · V1',
+  'annulus-volume@1':'حجم پوسته استوانه‌ای · V1',
+  'dome-courses@1':'رج‌چینی گنبد ابرخشت · V1'
+}
+export const formulaPreview = {
+  'cylinder-volume@1':'V = π R² h',
+  'annulus-volume@1':'V = π (R² − r²) h',
+  'dome-courses@1':'V ≈ Σ π (Rᵢ² − rᵢ²) hᵢ'
+}
+export const origins = { internal:'داخلی', external:'خارجی' }
+export const reviews = {
+  evidence: { initial:'unknown', yes:'validated', no:'disputed', action:'اعتبارسنجی' },
+  decision: { initial:'proposed', yes:'approved', no:'rejected', action:'بررسی تصمیم' },
+  knowledge: { initial:'unknown', yes:'trusted', no:'disputed', action:'بررسی اعتبار' }
+}
+export const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({
+  '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
+})[char])
+export const num = n => Number(n).toLocaleString('fa-IR')
+export const date = (iso, full = false) => new Date(iso).toLocaleString('fa-IR', {
+  year: full ? 'numeric' : undefined, month:'short', day:'numeric', hour:'2-digit', minute:'2-digit',
+})
+export const icon = (name, size = 19) => `<svg class="icon" aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="/icons.svg#${name}"/></svg>`
+export const brand = `<div class="brand"><img src="/brand.svg" width="43" height="43" alt=""><span>جریان<small dir="ltr">JARYAN</small></span></div>`
+export const code = value => `<bdi class="code" dir="ltr">${esc(value)}</bdi>`
+export function badge(status) {
+  const tone = ['unknown','proposed','uncertain'].includes(status) ? 'warn'
+    : ['failed','rejected','disputed'].includes(status) ? 'bad'
+    : ['planned','retired','generated'].includes(status) ? 'neutral' : 'good'
+  return `<span class="badge ${tone}">${esc(statuses[status] ?? status)}</span>`
+}
+export const options = (choices, selected) => Object.entries(choices).map(([key,title]) =>
+  `<option value="${esc(key)}" ${key === selected ? 'selected' : ''}>${esc(title)}</option>`).join('')
+export const btn = (action, title, glyph, classes = 'secondary', data = '') =>
+  `<button type="button" class="${classes}" data-action="${action}" ${data}>${glyph ? icon(glyph,18) : ''}${esc(title)}</button>`
+export const tool = (action, title, glyph, data = '') => `<button type="button" class="tool" title="${esc(title)}" aria-label="${esc(title)}" data-action="${action}" ${data}>${icon(glyph)}</button>`
+export const pointer = record => `data-id="${esc(record.id)}" data-version="${record.version}"`
+export const version = n => `<span class="version" dir="ltr">v${n}</span>`
+export const blank = (title, line, call = '', glyph = 'inbox') => `<div class="blank">${icon(glyph,32)}<h3>${esc(title)}</h3><p>${esc(line)}</p>${call}</div>`
+export const hint = (message, tone = '') => `<p class="hint ${tone}">${icon('info',17)}<span>${esc(message)}</span></p>`
+export const loading = `<div class="loading" role="status"><span class="spin"></span>در حال دریافت اطلاعات…</div>`
+export const formError = `<p class="form-error" role="alert" tabindex="-1" hidden></p>`
+export const dialogHead = (title, leading = '') => `<div class="dialog-head">${leading}<h2 id="dialog-title">${esc(title)}</h2>${tool('close','بستن','x')}</div>`
+export const addRecord = (kind, label) => btn('create', label ?? `${kinds[kind][0]} جدید`, 'plus', 'primary', `data-kind="${kind}"`)
+export const logoNote = '<span class="eyebrow" dir="ltr">SUPERADOBE &nbsp; / &nbsp; GEN. 02</span>'
+export function describe(record) {
+  return `${record.title} · ${record.code} · v${record.version}`
+}
+export function reference(ref, records) {
+  const head = records.find(row => row.id === ref.id)
+  return `<button type="button" class="ref" data-action="show" ${pointer(ref)}>${icon('link-2',16)}${head ? `<bdi>${esc(head.title)}</bdi> ${code(head.code)}` : code(ref.id)} ${version(ref.version)}${head && head.version !== ref.version ? '<small>نسخه پیشین</small>' : ''}</button>`
+}
+export function display(key, value, records) {
+  if (value == null || value === '') return '<span class="muted">نامشخص</span>'
+  if (key === 'properties') return `<div class="property-list">${Object.entries(value).map(([name,item]) =>
+    `<div><bdi>${esc(name)}</bdi><bdi>${item === null ? 'نامشخص' : typeof item === 'boolean' ? item ? 'بله' : 'خیر' : esc(item)}</bdi></div>`).join('')}</div>`
+  if (typeof value === 'object' && value.id && value.version && key !== 'properties') return reference(value,records)
+  if (typeof value === 'object') return `<pre dir="ltr">${esc(JSON.stringify(value,null,2))}</pre>`
+  if (key === 'status' || key === 'lifecycle') return badge(value)
+  if (key === 'origin') return esc(origins[value])
+  if (key === 'classification') return esc(categories[value])
+  if (key === 'at') return date(value,true)
+  if (typeof value === 'boolean') return value ? 'دارد' : 'ندارد'
+  if (key === 'content') return `<pre dir="auto">${esc(value)}</pre>`
+  if (typeof value === 'number' || ['hash','previousHash','fingerprint','id','inputId','outputId','contentHash','expectedHash','definition','formula','unit','generator'].includes(key)) return code(value)
+  return `<bdi>${esc(value)}</bdi>`
+}
+export const formEnd = (label = 'ذخیره') => `${formError}<div class="form-end">${btn('close','انصراف')}<button type="submit" class="primary">${esc(label)}</button></div>`
